@@ -68,11 +68,11 @@ keys BUTTON_A; see "How patching works"; shot 5-new-copy
 keys BUTTON_A; see "Connect your account"; shot 6-account
 keys BUTTON_X; see "Sign in to your emulator"; shot 7-emulator
 keys BUTTON_A; sleep 3; shot 8-after-introduction
-# Depending on how fast the games were read, one more page is open.
-keys BUTTON_A
+# Depending on how fast the games were read, one more page is open. On the list, A would open a game.
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$out/ui.xml"
+grep -qF "Cloud Courier" "$out/ui.xml" || keys BUTTON_A
 see "Amber Trail" 20; see "Cloud Courier"; shot 10-games
-# Whatever is open by now, B leads back to the list.
-keys BUTTON_B DPAD_DOWN BUTTON_A
+keys DPAD_DOWN BUTTON_A
 see "Connect RetroAchievements"; shot 11-game
 keys BUTTON_B BUTTON_R1; sleep 1; shot 12-discover
 keys BUTTON_R1; shot 13-my-achievements
