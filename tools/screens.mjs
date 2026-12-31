@@ -214,9 +214,9 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   };
   const { page, shot, pad, see } = await context(false);
   await shot("01-games");
-  await pad("down", "down", "up", "a");
+  await pad("down", "up", "a");
   await page.waitForTimeout(700);
-  await pad("down", "down", "a");
+  await pad("down", "a");
   await shot("02-game");
   await see("French translation");
   await pad("a");
@@ -233,9 +233,10 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await shot("06-discover");
   await pad("r1");
   await page.waitForTimeout(500);
-  await pad("down", "right");
+  await pad("right");
   await shot("07-my-achievements");
-  await pad("r1", "down");
+  await pad("r1");
+  await page.waitForTimeout(200);
   await shot("08-settings");
   await pad("a");
   await page.waitForTimeout(200);
@@ -247,11 +248,10 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   const start = await context(true);
   await start.shot("20-intro");
   await start.see("Old games, new goals");
-  await start.pad("a", "a", "a");
+  await start.pad("a", "a");
   await start.see("Choose your ROM folder");
-  await start.pad("a", "a");
   await start.shot("21-permission");
-  await start.pad("a", "a");
+  await start.pad("a");
   await start.page.waitForTimeout(800);
   await start.shot("22-folders");
   await start.see("SD card, ROMs");

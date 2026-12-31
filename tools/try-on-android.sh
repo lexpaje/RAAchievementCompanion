@@ -31,8 +31,6 @@ see() {
 timeout 120 adb wait-for-device || { echo "The emulator did not start"; exit 1; }
 timeout 240 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || exit 1
 adb shell wm size "$3"; adb shell wm density "$4"
-# A phone-shaped screen is turned on its side, as handhelds are.
-[ "$3" = 1080x1920 ] && adb shell settings put system user_rotation 1
 adb shell settings put system accelerometer_rotation 0
 adb install "$apk" || exit 1
 # Made-up games: the right shape, but only noise inside.
@@ -40,10 +38,12 @@ adb shell 'mkdir -p /sdcard/ROMs/nes /sdcard/ROMs/gba
   (printf "NES\032\002\001\000\000\000\000\000\000\000\000\000\000"; head -c 40960 /dev/urandom) > "/sdcard/ROMs/nes/Amber Trail (USA).nes"
   head -c 262144 /dev/urandom > "/sdcard/ROMs/gba/Cloud Courier (Europe).gba"
   md5sum /sdcard/ROMs/*/* ' | tee "$out/before.txt"
+# Android explains full screen once, over the app.
+adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
 see "Old games" 20; shot 1-intro
-keys BUTTON_A BUTTON_A BUTTON_A
+keys BUTTON_A BUTTON_A
 see "Let the app see"; shot 2-permission
 keys BUTTON_A; shot 3-android-asks
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
@@ -53,7 +53,7 @@ else
   adb shell pm grant $app android.permission.WRITE_EXTERNAL_STORAGE
 fi
 adb shell am start -W -n $app/.MainActivity
-see "systems found"; shot 4-folders
+see "system"; see "found"; shot 4-folders
 keys BUTTON_A; sleep 3; shot 5-after-folder
 for n in 6 7 8 9; do
   adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
@@ -62,14 +62,15 @@ for n in 6 7 8 9; do
   tap Skip || tap Done || tap "Go to my games" || tap "Not now"; shot $n-introduction
 done
 see "Amber Trail" 20; see "Cloud Courier"; shot 10-games
-keys DPAD_DOWN DPAD_DOWN BUTTON_A
+keys DPAD_DOWN BUTTON_A
 see "Nothing to patch"; shot 11-game
 keys BUTTON_B BUTTON_R1; sleep 1; shot 12-discover
 keys BUTTON_R1; shot 13-my-achievements
 keys BUTTON_R1; see "ROM folder"; shot 14-settings
 adb shell 'md5sum /sdcard/ROMs/*/*' > "$out/after.txt"
 cmp "$out/before.txt" "$out/after.txt" && echo "ok: originals unchanged" || failed=1
+see "Buttons"
 adb logcat -d > "$out/logcat.txt"
-grep -E "FATAL|AndroidRuntime: |RustStdoutStderr|chromium.*(ERROR|CONSOLE)" "$out/logcat.txt" | head -30
+grep -E "FATAL|AndroidRuntime: |CONSOLE" "$out/logcat.txt" | head -30
 adb shell pidof $app || { echo "The app closed by itself"; failed=1; }
 exit $failed

@@ -49,7 +49,6 @@ pub struct Layout {
 /// The game folders a card already has.
 #[derive(Debug, Clone, Serialize)]
 pub struct Found {
-    #[serde(skip)]
     pub root: PathBuf,
     pub systems: usize,
     /// The preset these names fit best, or empty.

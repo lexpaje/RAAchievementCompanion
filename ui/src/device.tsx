@@ -34,8 +34,14 @@ export function startDevice() {
   addEventListener("orientationchange", fit);
   window.__pad = (button) => {
     classList.add("pad");
-    return press(button);
+    const used = press(button);
+    // Something always has the focus, so the next button does something.
+    setTimeout(settle, 80);
+    return used;
   };
+  // Handhelds are held by their buttons, so show where they are from the start and after every change.
+  classList.add("pad");
+  setInterval(() => classList.contains("pad") && settle(), 400);
 }
 
 /** Handhelds with an old Android have a browser part that ignores gaps between boxes in a line. */
@@ -111,9 +117,17 @@ function next(select: HTMLSelectElement) {
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+function settle() {
+  if (!reachable().includes(document.activeElement as HTMLElement)) start();
+}
+
 function start(): boolean {
   const items = reachable();
-  const first = items.find((e) => e.matches(".row.on button, [type=radio]:checked")) ?? items[0];
+  const first = items.find((e) => e.matches(".row.on button, [type=radio]:checked, .places button")) ??
+    items.find((e) => e.matches(".main")) ??
+    // A text field would bring up the keyboard.
+    items.find((e) => !e.matches("input:not([type=radio]):not([type=checkbox])")) ??
+    items[0];
   first?.focus();
   return !!first;
 }

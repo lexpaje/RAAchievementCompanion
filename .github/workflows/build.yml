@@ -142,7 +142,7 @@ jobs:
         include:
           - { sdk: 28, size: 640x480, dpi: 240 }
           - { sdk: 30, size: 720x720, dpi: 280 }
-          - { sdk: 36, size: 1080x1920, dpi: 400 }
+          - { sdk: 36, size: 1920x1080, dpi: 400 }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
