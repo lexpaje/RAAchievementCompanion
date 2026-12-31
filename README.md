@@ -16,15 +16,21 @@ Unofficial: not affiliated with or endorsed by [RetroAchievements](https://retro
 
 <img src="docs/images/setup.png" width="480" alt="The first screen, with a button to choose a ROM folder and boxes for the RetroAchievements username and web API key">
 
-**2. Pick a game and a version.** Choose your own file, or a patched version such as a translation or bonus set.
+**2. Pick a game and a version.** Choose your own file, or a patched version such as a translation or bonus set. The app also suggests an emulator to play it with.
 
 ![A selected game with its versions on the right, and the Send to handheld button below them](docs/images/send.png)
 
-**3. Press Send to handheld.** Put the handheld's SD card in your computer's card reader. The first time, the app asks you to choose the card and name the handheld. It then patches, checks and copies the game.
+**3. Press Send to handheld.** Put the handheld's SD card in your computer's card reader. The first time, choose the card and name the handheld. If the card has no game folders yet, also choose what the handheld runs. The app then patches, checks and copies the game.
 
 <img src="docs/images/sent.png" width="420" alt="The message shown when a game has been copied and checked">
 
 To send several games at once, press **Select** on the Games screen.
+
+### Which handhelds work
+
+The app uses the game folders already on the card. For an empty card, it knows the folder names for Android, muOS, Knulli, Batocera, ROCKNIX, ArkOS, Onion, MinUI and NextUI. For anything else, you name the folders yourself. You can change them later in Settings.
+
+Windows can't read the cards of some Linux handhelds. The app tells you when that happens. Don't let Windows format the card, because that erases it.
 
 ### Find ROM hacks
 
@@ -71,11 +77,11 @@ Checked December 31, 2026 against RetroAchievements' [emulator list](https://doc
 
 ## How it works
 
-1. **Scan:** the app reads your ROMs, including zip and 7z files, and never changes them.
+1. **Scan:** the app reads your ROMs, including zip and 7z files, and never changes them. It skips Switch, 3DS and PS3 folders.
 2. **Match:** it compares each file's fingerprint with the versions RetroAchievements accepts. Large disc games are matched by name.
 3. **Patch:** it downloads the patch and applies it to a copy, saved in `Documents\Patched games`.
 4. **Check:** it keeps the patched copy only if RetroAchievements accepts that version.
-5. **Copy:** it copies the game to a folder such as `Roms\snes` on the card, then reads it back to check it. It asks before replacing a different file.
+5. **Copy:** it copies the game to the right folder on the card, then reads it back to check it. It asks before replacing a different file.
 
 Patching works for NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS and Nintendo 64.
 
@@ -112,4 +118,4 @@ The installer appears in `target/release/bundle/nsis`.
 
 ---
 
-Screenshots show the app's real screens with made-up games.
+Screenshots show the app's real screens with made-up games. The look is still changing.
