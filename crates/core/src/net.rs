@@ -111,6 +111,23 @@ pub struct DatRom {
     pub crc: u32,
 }
 
+#[cfg(not(target_os = "android"))]
+fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::NativeTls)
+        .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+        .build()
+}
+
+/// Android's own certificate check needs Java code, so use the bundled Mozilla list.
+#[cfg(target_os = "android")]
+fn tls() -> ureq::tls::TlsConfig {
+    ureq::tls::TlsConfig::builder()
+        .provider(ureq::tls::TlsProvider::Rustls)
+        .root_certs(ureq::tls::RootCerts::WebPki)
+        .build()
+}
+
 impl Default for Net {
     fn default() -> Self {
         Self::new()
@@ -124,12 +141,7 @@ impl Net {
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_global(Some(Duration::from_secs(300)))
             .http_status_as_error(false)
-            .tls_config(
-                ureq::tls::TlsConfig::builder()
-                    .provider(ureq::tls::TlsProvider::NativeTls)
-                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
-                    .build(),
-            )
+            .tls_config(tls())
             .build();
         Net {
             agent: config.into(),

@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { About } from "./About";
 import { AddHandheld } from "./AddHandheld";
 import { api, count, size, type Drive, type Handheld, type Settings, type Snapshot } from "./api";
+import { device, Hints, swapButtons, swapped, useBack } from "./device";
 import { Castle } from "./Castle";
 import { KeyForm } from "./KeyForm";
 import { Arrow } from "./Pixels";
@@ -49,6 +50,8 @@ export function SettingsPage(props: {
     );
   };
   const back = () => setPage("all");
+  useBack(page !== "all", back);
+  const [, redraw] = useState(0);
 
   if (page === "add") {
     return (
@@ -106,7 +109,7 @@ export function SettingsPage(props: {
                   <button className="link inline" onClick={() => openUrl("https://retroachievements.org/settings")}>
                     your settings on retroachievements.org
                   </button>
-                  , and it stays on this computer.
+                  , and it stays on this {device ? "handheld" : "computer"}.
                 </p>
                 <KeyForm
                   button="Connect"
@@ -159,10 +162,12 @@ export function SettingsPage(props: {
           action="Change"
           onClick={() => setPage("folders")}
         />
-        {settings.handhelds.map((h, i) => (
+        {!state.here && settings.handhelds.map((h, i) => (
           <Row key={h.name} name={h.name} what={cardState(i)} action="Edit" onClick={() => setPage({ handheld: h.name })} />
         ))}
-        <Row name="New handheld" what="Any handheld, or only an SD card" action="Add" onClick={() => setPage("add")} />
+        {!state.here && (
+          <Row name="New handheld" what="Any handheld, or only an SD card" action="Add" onClick={() => setPage("add")} />
+        )}
         <Row
           name="Account"
           what={state.has_key ? `Signed in to RetroAchievements as ${settings.account?.name}` : "Not connected yet"}
@@ -170,6 +175,17 @@ export function SettingsPage(props: {
           onClick={() => setPage("account")}
         />
         <Row name="Emulators" what="Which one to use for each system" action="Change" onClick={() => setPage("emulators")} />
+        {device && (
+          <Row
+            name="Buttons"
+            what={swapped() ? "B opens, A goes back" : "A opens, B goes back"}
+            action="Swap"
+            onClick={() => {
+              swapButtons();
+              redraw((n) => n + 1);
+            }}
+          />
+        )}
         <Row name="Introduction" what="Shown the first time you open the app" action="Show again" onClick={props.onIntro} />
         <Row name="About" what="Version 0.1, credits and licences" action="Open" onClick={() => setPage("about")} />
       </div>
@@ -192,6 +208,7 @@ const Shell = ({ children }: { children: ReactNode }) => (
         ]}
       />
     </div>
+    <Hints a="Choose" b="Back" />
   </div>
 );
 
@@ -238,7 +255,7 @@ function Folders(props: {
           </button>
         </footer>
       </div>
-      <div>
+      <div hidden={props.state.here}>
         <p className="label">Patched games are kept in</p>
         <div className="line">
           <span className="path">{settings.output_folder}</span>

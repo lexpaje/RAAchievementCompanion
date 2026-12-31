@@ -317,7 +317,7 @@ fn scan_patch_and_copy() {
     let make = |system: &str, game: u32, name: &str| {
         let options = lists.patches(system, game, &w.net, &w.store, "good", &[]).unwrap();
         let o = options.iter().find(|o| o.name.starts_with(name)).unwrap().clone();
-        let made = maker::make(&o, &roms, &lists, &out, &w.net, &w.store, &job(&NO));
+        let made = maker::make(&o, &roms, &lists, Some(&out), &w.net, &w.store, &job(&NO));
         (o, made)
     };
     let hack = &lists.search_hacks("remix quest", None)[0];
@@ -334,6 +334,10 @@ fn scan_patch_and_copy() {
     let kart = kart.unwrap();
     assert_eq!(o.kind, PatchKind::Bonus);
     assert_eq!(kart.path.file_name().unwrap(), "Time Trials.z64");
+    let beside = maker::make(&o, &roms, &lists, None, &w.net, &w.store, &job(&NO)).unwrap();
+    let source = roms.iter().find(|r| r.stem() == kart.made_from).unwrap();
+    assert_eq!(beside.path, source.path.with_file_name("Time Trials.z64"));
+    fs::remove_file(&beside.path).unwrap();
     let absent = make("n64", 4, "Needs Absent").1.unwrap_err().to_string();
     assert!(absent.contains("Absent Game (USA)"), "{absent}");
     let bad = make("n64", 4, "Bad Result").1.unwrap_err().to_string();

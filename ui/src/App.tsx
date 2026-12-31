@@ -1,12 +1,15 @@
 import { listen } from "@tauri-apps/api/event";
-import { open } from "@tauri-apps/plugin-dialog";
+import { open as askComputer } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, count, type Achievements, type Game, type Patch, type Progress, type Settings, type Snapshot } from "./api";
+import { device, KeyCap } from "./device";
 import { Discover } from "./Discover";
 import { Games } from "./Games";
 import { Intro } from "./Intro";
 import { Mine } from "./Mine";
 import { Arrow } from "./Pixels";
+import { PatchHere } from "./PatchHere";
+import { PickFolder } from "./PickFolder";
 import { Send } from "./Send";
 import { SettingsPage } from "./SettingsPage";
 import { Target } from "./Target";
@@ -42,6 +45,8 @@ export function App() {
   const [intro, setIntro] = useState(false);
   const [adding, setAdding] = useState(false);
   const [first, setFirst] = useState<string | null>(null);
+  /** On a handheld the app has its own folder chooser; this is who waits for its answer. */
+  const [answer, setAnswer] = useState<{ give: (path: string | null) => void } | null>(null);
   const scanNow = useRef(false);
   const scanAgain = useRef(false);
 
@@ -112,10 +117,14 @@ export function App() {
   const current = handhelds.find((h) => h.name === handheld) ?? handhelds[0] ?? null;
 
   // A handheld with folder names of its own could be either, so assume the simplest list.
-  const on = current ? (state.layouts.find((l) => l.id === current.layout.preset)?.runs ?? "linux") : "windows";
+  const { here } = state;
+  const on = here ? "android" : current ? (state.layouts.find((l) => l.id === current.layout.preset)?.runs ?? "linux") : "windows";
 
   const chooseFolder = async () => {
-    const path = await open({ directory: true, title: "Choose a ROM folder" });
+    const path = here
+      ? await new Promise<string | null>((give) => setAnswer({ give }))
+      : await askComputer({ directory: true, title: "Choose a ROM folder" });
+    setAnswer(null);
     if (!path) return false;
     if (!state.settings.rom_folders.includes(path)) {
       try {
@@ -129,8 +138,12 @@ export function App() {
     return true;
   };
 
+  const picker = answer && <PickFolder onPick={answer.give} />;
+
   if (!state.settings.setup_done || intro) {
     return (
+      <>
+      {picker}
       <Intro
         games={state.games}
         played={new Set(mine?.games.filter((g) => g.earned).map((g) => g.game_id))}
@@ -151,6 +164,7 @@ export function App() {
           if (!state.settings.setup_done) save({ ...state.settings, setup_done: true }).catch((e) => setProblem(String(e)));
         }}
       />
+      </>
     );
   }
 
@@ -177,6 +191,7 @@ export function App() {
   return (
     <div className="app">
       <nav aria-label="Main">
+        {device && <KeyCap name="L1" />}
         {views.map((v) => (
           <button
             key={v.id}
@@ -187,6 +202,7 @@ export function App() {
             {v.name}
           </button>
         ))}
+        {device && <KeyCap name="R1" />}
       </nav>
       <main>
         {problem && (
@@ -209,6 +225,7 @@ export function App() {
             progress={progress}
             picker={handheldPicker}
             target={target}
+            here={here}
             handheld={current?.name ?? null}
             on={on}
             onSend={setSending}
@@ -223,6 +240,7 @@ export function App() {
             hasKey={state.has_key}
             scanning={scanning}
             target={target}
+            here={here}
             handheld={current?.name ?? null}
             on={on}
             onSend={setSending}
@@ -257,7 +275,17 @@ export function App() {
           {scanning ? "Reading your games" : count(state.games.length, "game")}
         </p>
       </main>
-      {sending && (
+      {picker}
+      {sending?.patch && here && (
+        <PatchHere
+          key={sending.patch.md5}
+          sending={{ ...sending, patch: sending.patch }}
+          onGames={setGames}
+          onScan={scan}
+          onClose={() => setSending(null)}
+        />
+      )}
+      {sending && !here && (
         <Send
           key={sending.ids.join() + (sending.patch?.md5 ?? "")}
           sending={sending}

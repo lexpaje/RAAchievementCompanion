@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, count, day, type Achievement, type Achievements } from "./api";
 import { Badge } from "./Badge";
+import { Hints } from "./device";
 import { Castle } from "./Castle";
 import { Icon } from "./Icon";
 import { Star } from "./Pixels";
@@ -68,7 +69,9 @@ export function Mine(props: {
       <header className="scene">
         <Castle castles={played.slice(0, 3)} place="row" />
         <div className="hero">
-          <h1 className="big gold">{(mine.points + mine.softcore_points).toLocaleString()}</h1>
+          <h1 className="big gold">{(mine.points + mine.softcore_points).toLocaleString()}
+            <span className="unit"> points</span>
+          </h1>
           <p className="cheer">
             points from {count(total, "achievement")}
             <br />
@@ -98,6 +101,7 @@ export function Mine(props: {
           </span>
         </footer>
       )}
+      <Hints a="Look" />
     </div>
   );
 }

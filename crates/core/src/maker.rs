@@ -66,11 +66,12 @@ pub fn original(
     })
 }
 
+/// Keeps the result in its system's folder inside `output`, or beside the original without one.
 pub fn make(
     option: &PatchOption,
     roms: &[Rom],
     lists: &Lists,
-    output: &Path,
+    output: Option<&Path>,
     net: &Net,
     store: &Store,
     job: &Job,
@@ -128,7 +129,10 @@ pub fn make(
             _ => ext_of(&rom.file_name()),
         };
         let name = output_name(option, &patches[p].name, &ext, system.exts);
-        let folder = output.join(system.id);
+        let folder = match output {
+            Some(output) => output.join(system.id),
+            None => rom.path.parent().context("The original has no folder")?.to_path_buf(),
+        };
         std::fs::create_dir_all(&folder)
             .with_context(|| format!("Couldn't create the folder {}", folder.display()))?;
         let path = free_path(&folder, &name, console, &option.md5);

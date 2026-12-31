@@ -134,6 +134,31 @@ pub fn look(card: &Path) -> Option<Found> {
     })
 }
 
+/// Folders that look like the user's ROM folder, on these drives or one folder deeper.
+pub fn rom_folders(drives: &[PathBuf]) -> Vec<Found> {
+    let mut found: Vec<Found> = Vec::new();
+    for drive in drives {
+        let inside = folders_in(drive).into_iter().filter(|n| !n.starts_with('.')).map(|n| drive.join(n));
+        for place in std::iter::once(drive.clone()).chain(inside) {
+            if let Some(f) = look(&place) {
+                if !found.iter().any(|o| o.root == f.root) {
+                    found.push(f);
+                }
+            }
+        }
+    }
+    found.sort_by_key(|f| std::cmp::Reverse(f.systems));
+    found
+}
+
+/// What a folder chooser shows inside a folder.
+pub fn subfolders(dir: &Path) -> Vec<PathBuf> {
+    let mut names = folders_in(dir);
+    names.retain(|n| !n.starts_with('.'));
+    names.sort_by_key(|n| n.to_lowercase());
+    names.into_iter().map(|n| dir.join(n)).collect()
+}
+
 /// The system a card's folder is for: "SFC", "snes" and "Super Nintendo (SFC)" are all SNES.
 fn system_of(folder: &str) -> Option<&'static System> {
     let named = |name: &str| {

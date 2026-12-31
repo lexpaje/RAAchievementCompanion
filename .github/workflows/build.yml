@@ -61,3 +61,91 @@ jobs:
           name: windows-installer
           path: target/release/bundle/nsis/*-setup.exe
           if-no-files-found: error
+
+  android:
+    name: Android app
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
+      # The runner already has the Android SDK and this NDK.
+      - run: echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
+      - run: npm ci
+      - name: Build the APKs
+        run: |
+          npx tauri android init --ci --skip-targets-install
+          src-tauri/android/setup.sh
+          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target armv7 --target x86_64
+      # Signed with a key made for this run only, so a newer build needs the older one uninstalled first.
+      - name: Sign them
+        run: |
+          keytool -genkeypair -keystore /tmp/key.jks -storepass android -alias key -dname CN=RAAchievementCompanion -keyalg RSA -validity 10000
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          version=$(cargo pkgid -p companion-core | sed 's/.*[#@]//')
+          mkdir -p apk emulator
+          for abi in arm64 arm x86_64; do
+            built=$(find src-tauri/gen/android/app/build/outputs/apk -path "*/$abi/*" -name '*.apk')
+            name=$([ $abi = arm ] && echo 32-bit || echo $abi)
+            to=$([ $abi = x86_64 ] && echo emulator || echo apk)
+            "$tools/apksigner" sign --ks /tmp/key.jks --ks-pass pass:android --out "$to/RAAchievementCompanion_${version}_$name.apk" "$built"
+          done
+          rm -f apk/*.idsig emulator/*.idsig
+          ls -l apk emulator
+      - uses: actions/upload-artifact@v7
+        with:
+          name: android-apk
+          path: apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          name: emulator-apk
+          path: emulator
+          if-no-files-found: error
+
+  handheld:
+    name: Try it on Android ${{ matrix.sdk }}, ${{ matrix.size }}
+    needs: android
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { sdk: 28, size: 640x480, dpi: 240 }
+          - { sdk: 30, size: 720x720, dpi: 280 }
+          - { sdk: 36, size: 1080x1920, dpi: 400 }
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v4
+        with:
+          name: emulator-apk
+          path: apk
+      - name: Start a simulated handheld
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-${{ matrix.sdk }};google_apis;x86_64"
+          yes | "$bin/sdkmanager" --licenses > /dev/null || true
+          "$bin/sdkmanager" emulator platform-tools "$image" > /dev/null
+          export ANDROID_AVD_HOME="$HOME/avd"; mkdir -p "$ANDROID_AVD_HOME"
+          echo no | "$bin/avdmanager" create avd -n handheld -k "$image" -d pixel_5
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd handheld -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+      - name: Use the app with its buttons
+        run: timeout 600 tools/try-on-android.sh apk/*.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }}
+      - if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: handheld-${{ matrix.sdk }}
+          path: /tmp/seen

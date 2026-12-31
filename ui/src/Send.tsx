@@ -19,6 +19,10 @@ import { Icon } from "./Icon";
 import { Alert, Arrow, Tick } from "./Pixels";
 import { emulatorFor, Emulators, type Runs } from "./PlayWith";
 
+/** The original a patch needs, when the reason it failed is that the user doesn't have it. */
+export const missingFrom = (problem: string | null) =>
+  (problem && /needs “(.+)”, which isn't/.exec(problem)?.[1]) || null;
+
 /** Patches, checks and copies. A single game starts at once; several are previewed first. */
 export function Send(props: {
   sending: Sending;
@@ -126,7 +130,7 @@ export function Send(props: {
   const failed = problem === "Stopped" ? null : (problem ?? (single ? report?.failed[0]?.[1] : null));
   const stopped = problem === "Stopped" || report?.stopped;
   /** The original this patch needs, when the user doesn't have it. */
-  const missing = failed && /needs “(.+)”, which isn't/.exec(failed)?.[1];
+  const missing = missingFrom(failed || null);
   const steps = <Steps patched={!!sending.patch} progress={progress} failed={!!failed} />;
 
   let body;
@@ -175,24 +179,7 @@ export function Send(props: {
   } else if (missing) {
     body = (
       <>
-        <h2>{missing} is missing</h2>
-        <p>
-          {sending.title} is made from {missing}. It isn't in your ROM folder, so there is nothing to patch.
-        </p>
-        <footer className="start">
-          <button className="main" onClick={props.onClose} autoFocus>
-            OK
-          </button>
-          <button
-            className="link"
-            onClick={() => {
-              props.onScan();
-              props.onClose();
-            }}
-          >
-            Scan again
-          </button>
-        </footer>
+        <Missing title={sending.title} original={missing} onScan={props.onScan} onClose={props.onClose} />
       </>
     );
   } else if (failed) {
@@ -304,12 +291,12 @@ export function Send(props: {
   );
 }
 
-const sentence = (s: string) => {
+export const sentence = (s: string) => {
   const t = s[0].toUpperCase() + s.slice(1);
   return /[.!?]$/.test(t) ? t : `${t}.`;
 };
 
-function Title({ sending, sub, children }: { sending: Sending; sub?: string | false; children: React.ReactNode }) {
+export function Title({ sending, sub, children }: { sending: Sending; sub?: string | false; children: React.ReactNode }) {
   return (
     <div className="line title">
       <span className="cart">
@@ -323,8 +310,34 @@ function Title({ sending, sub, children }: { sending: Sending; sub?: string | fa
   );
 }
 
-function Steps({ patched, progress: p, failed }: { patched: boolean; progress: Progress | null; failed: boolean }) {
-  const steps = [...(patched ? ["Download the patch", "Patch a copy", "Check the copy"] : []), "Copy to the SD card"];
+export function Missing(props: { title: string; original: string; onScan: () => void; onClose: () => void }) {
+  return (
+    <>
+      <h2>{props.original} is missing</h2>
+      <p>
+        {props.title} is made from {props.original}. It isn't in your ROM folder, so there is nothing to patch.
+      </p>
+      <footer className="start">
+        <button className="main" onClick={props.onClose} autoFocus>
+          OK
+        </button>
+        <button
+          className="link"
+          onClick={() => {
+            props.onScan();
+            props.onClose();
+          }}
+        >
+          Scan again
+        </button>
+      </footer>
+    </>
+  );
+}
+
+export function Steps(props: { patched: boolean; progress: Progress | null; failed: boolean; last?: string }) {
+  const { patched, progress: p, failed, last = "Copy to the SD card" } = props;
+  const steps = [...(patched ? ["Download the patch", "Patch a copy", "Check the copy"] : []), last];
   // Each patched copy is checked as it is made, so both are done once copying starts.
   const now = p?.task === "copy" ? steps.length - 1 : p?.total ? 1 : 0;
   return (

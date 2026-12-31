@@ -1,5 +1,6 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState, type ReactNode } from "react";
+import { device, Hints, useBack } from "./device";
 import { count, type Game, type Handheld, type Progress, type Settings } from "./api";
 import { Blocks } from "./Blocks";
 import { Castle } from "./Castle";
@@ -38,6 +39,7 @@ export function Intro(props: {
   const { hasKey, settings } = props;
   const [step, setStep] = useState(1);
   const next = () => setStep(step + 1);
+  useBack(step > 1, () => setStep(step - 1));
   const first = firstGame(props.games, props.played);
   const skip = (
     <button type="button" className="link" onClick={next}>
@@ -115,7 +117,7 @@ export function Intro(props: {
           <button className="link inline" onClick={() => openUrl(`${site}/settings`)}>
             your settings on retroachievements.org
           </button>
-          , and it stays on this computer.
+          , and it stays on this {device ? "handheld" : "computer"}.
         </p>
         <KeyForm
           button="Next"
@@ -137,7 +139,7 @@ export function Intro(props: {
     body = (
       <>
         <p>
-          Achievements are counted by the emulator, not by this app. For your {props.handheld?.name ?? "games"} we
+          Achievements are counted by the emulator, not by this app. For {device ? "this handheld" : `your ${props.handheld?.name ?? "games"}`} we
           suggest RetroArch. Open its settings, find Achievements, and sign in with the same account.
         </p>
         <footer className="start">
@@ -212,6 +214,7 @@ export function Intro(props: {
         </div>
         {body}
       </section>
+      <Hints a="Choose" b={step > 1 ? "Back" : undefined} />
     </div>
   );
 }

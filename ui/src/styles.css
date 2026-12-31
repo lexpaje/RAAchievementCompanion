@@ -66,7 +66,7 @@ button {
 button:disabled {
   cursor: default;
 }
-:focus-visible {
+:is(:focus-visible, .pad *:focus) {
   outline: 4px solid var(--gold);
   outline-offset: 4px;
 }
@@ -78,7 +78,7 @@ button:disabled {
   background: var(--gold);
   box-shadow: -4px 0 var(--gold), 4px 0 var(--gold), 0 -4px var(--gold), 0 4px var(--red), inset 0 -4px var(--red);
 }
-.main:focus-visible {
+.main:is(:focus-visible, .pad *:focus) {
   outline-color: var(--cream);
 }
 .main > span {
@@ -249,7 +249,7 @@ main {
   flex: 1;
   min-height: 0;
   display: grid;
-  grid-template: "scene scene" auto "list game" minmax(0, 1fr) / minmax(0, 1fr) 436px;
+  grid-template: "scene scene" auto "list game" minmax(0, 1fr) "hints hints" auto / minmax(0, 1fr) 436px;
 }
 .scene {
   grid-area: scene;
@@ -288,6 +288,9 @@ main {
   line-height: 1.25;
   color: var(--gold);
 }
+.unit {
+  display: none;
+}
 .cheer {
   margin-top: 10px;
   font-size: 28px;
@@ -321,7 +324,7 @@ main {
   border: 0;
   border-bottom: 4px solid var(--cream);
 }
-.search input:focus-visible {
+.search input:is(:focus-visible, .pad *:focus) {
   outline: 0;
   border-color: var(--gold) !important;
 }
@@ -371,7 +374,7 @@ main {
   gap: 16px;
   text-align: start;
 }
-.row > button:focus-visible {
+.row > button:is(:focus-visible, .pad *:focus) {
   outline-offset: -4px;
 }
 .row .arrow {
@@ -387,7 +390,7 @@ main {
 .row.on .arrow {
   visibility: visible;
 }
-.row.on > button:focus-visible {
+.row.on > button:is(:focus-visible, .pad *:focus) {
   outline: none;
 }
 .row .from {
@@ -559,7 +562,7 @@ legend {
 .version:hover {
   color: var(--gold);
 }
-.version:has(:focus-visible) {
+.version:has(:is(:focus-visible, .pad *:focus)) {
   outline: 4px solid var(--gold);
   outline-offset: 0;
 }
@@ -582,7 +585,7 @@ legend {
   opacity: 0;
   cursor: pointer;
 }
-.change:has(:focus-visible) {
+.change:has(:is(:focus-visible, .pad *:focus)) {
   outline: 4px solid var(--gold);
   outline-offset: 4px;
 }
@@ -760,10 +763,10 @@ dialog .choice {
 }
 .choice:has(:checked) .arrow,
 .choice:hover .arrow,
-.setting:is(:hover, :focus-visible) .arrow {
+.setting:is(:hover, :is(:focus-visible, .pad *:focus)) .arrow {
   visibility: visible;
 }
-.choice:has(:focus-visible) {
+.choice:has(:is(:focus-visible, .pad *:focus)) {
   outline: 4px solid var(--gold);
   outline-offset: -4px;
 }
@@ -779,7 +782,7 @@ dialog .choice {
 .setting u {
   text-underline-offset: 4px;
 }
-.setting:is(:hover, :focus-visible) {
+.setting:is(:hover, :is(:focus-visible, .pad *:focus)) {
   background: var(--red);
   outline: 0;
 }
@@ -922,7 +925,7 @@ pre {
   background: var(--cream);
 }
 .badges .on,
-.badges button:focus-visible {
+.badges button:is(:focus-visible, .pad *:focus) {
   outline: 4px solid var(--gold);
   outline-offset: 2px;
 }
@@ -960,6 +963,41 @@ pre {
   margin: 36px auto;
 }
 
+/* Handhelds: button hints at the bottom */
+.hints {
+  flex: none;
+  display: flex;
+  gap: 24px;
+  padding: 4px 24px 10px;
+}
+.games > .hints {
+  grid-area: hints;
+}
+.hints span {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.cap {
+  min-width: 24px;
+  height: 24px;
+  padding: 0 5px;
+  display: grid;
+  place-items: center;
+  font: 8px/1 var(--title);
+  color: var(--ink) !important;
+  background: var(--cream);
+}
+nav .cap {
+  padding: 0 6px;
+  font-size: 8px;
+}
+.places {
+  max-height: 40vh;
+  overflow-y: auto;
+  scrollbar-color: var(--cream) var(--ink);
+}
+
 /* Shorter windows: a lower castle */
 @media (max-height: 720px) {
   .town {
@@ -990,7 +1028,7 @@ pre {
     font-size: 24px;
   }
 }
-@media (max-height: 460px) {
+@media (max-height: 500px) {
   :root {
     --nav: 44px;
   }
@@ -1008,6 +1046,21 @@ pre {
   .score {
     margin-top: 8px;
   }
+  .hero h1 {
+    -webkit-line-clamp: 1;
+  }
+  .hero .cheer {
+    display: none;
+  }
+  .hero .unit {
+    display: inline;
+  }
+  .intro .scene {
+    flex-basis: 130px;
+  }
+  .intro .frame {
+    margin: 8px auto;
+  }
   .browse > header {
     padding-block: 8px;
   }
@@ -1023,10 +1076,10 @@ pre {
     left: 24px;
   }
   .games {
-    grid-template: "scene" auto "list" minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: "scene" auto "list" minmax(0, 1fr) "hints" auto / minmax(0, 1fr);
   }
   .games.open {
-    grid-template: "scene" auto "game" minmax(0, 1fr) / minmax(0, 1fr);
+    grid-template: "scene" auto "game" minmax(0, 1fr) "hints" auto / minmax(0, 1fr);
   }
   .open .browse,
   .games:not(.open) aside {
@@ -1056,9 +1109,36 @@ pre {
     align-items: center;
   }
 }
-@media (max-width: 640px) {
-  nav button:not([aria-current]) {
-    font-size: 8px;
+@media (max-width: 720px) {
+  nav {
+    justify-content: space-between;
+  }
+  nav button:not([aria-current], .cap) {
+    display: none;
+  }
+  .setting b {
+    width: 200px;
+  }
+  .setting u,
+  .town {
+    display: none;
+  }
+  .played .what {
+    width: 190px;
+  }
+  .row .from {
+    display: none;
+  }
+  .two,
+  .two.even {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+  }
+  .browse > header {
+    gap: 16px;
+  }
+  .search {
+    width: 160px;
   }
   .where {
     display: none;

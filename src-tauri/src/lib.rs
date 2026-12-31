@@ -13,7 +13,7 @@ use companion_core::{maker, Job};
 use anyhow::Context;
 use serde::Serialize;
 use std::collections::HashSet;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -57,6 +57,8 @@ struct Snapshot {
     layouts: &'static [Preset],
     games: Vec<Game>,
     problems: Vec<String>,
+    /// The app runs on the handheld itself, so there is nothing to send.
+    here: bool,
 }
 
 #[derive(Serialize)]
@@ -115,7 +117,24 @@ impl App {
             layouts: layouts::presets(),
             games: self.games(),
             problems,
+            here: cfg!(target_os = "android"),
         }
+    }
+
+    /// Makes a patched copy and remembers it. Returns its id.
+    fn make(&self, window: &AppHandle, option: &PatchOption, output: Option<&Path>) -> anyhow::Result<String> {
+        let d = self.data();
+        let made = tracked(window, &self.send, "patch", |job| {
+            // No total yet: the patch is still being downloaded.
+            job.progress(0, 0);
+            maker::make(option, &d.roms, &d.lists, output, &self.net, &self.store, job)
+        })?;
+        let id = made_id(&made);
+        let mut data = self.data.lock().unwrap();
+        data.made.retain(|m| made_id(m) != id);
+        data.made.push(made);
+        self.store.save("made", &data.made)?;
+        Ok(id)
     }
 
     fn layout(&self, handheld: &str) -> anyhow::Result<Layout> {
@@ -257,7 +276,8 @@ async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) ->
             scan::scan(&d.settings.rom_folders, d.roms.to_vec(), job)
         })?;
         // Patched games are listed separately, even when they sit inside a ROM folder.
-        roms.retain(|r| !r.path.starts_with(&d.settings.output_folder));
+        let made: HashSet<&PathBuf> = d.made.iter().map(|m| &m.path).collect();
+        roms.retain(|r| !r.path.starts_with(&d.settings.output_folder) && !made.contains(&r.path));
         app.store.save("roms", &roms)?;
         let key = secret::get();
         let (lists, problems) = tracked(&window, &app.scan, "lists", |job| {
@@ -355,6 +375,28 @@ async fn preview(
     .await
 }
 
+/// On the handheld itself: patch, check, and keep the copy beside the original.
+#[tauri::command]
+async fn patch_here(window: AppHandle, app: State<'_, Arc<App>>, patch: PatchOption) -> Reply<Vec<Game>> {
+    work(&app, move |app| {
+        let _guard = begin(&app.send)?;
+        app.make(&window, &patch, None)?;
+        Ok(app.games())
+    })
+    .await
+}
+
+/// Folders that look like the user's ROM folder.
+#[tauri::command]
+async fn rom_folders(app: State<'_, Arc<App>>, drives: Vec<PathBuf>) -> Reply<Vec<layouts::Found>> {
+    work(&app, move |_| Ok(layouts::rom_folders(&drives))).await
+}
+
+#[tauri::command]
+async fn subfolders(app: State<'_, Arc<App>>, path: PathBuf) -> Reply<Vec<PathBuf>> {
+    work(&app, move |_| Ok(layouts::subfolders(&path))).await
+}
+
 /// The one button: patch and check when a patch is given, then copy and check the copy.
 #[tauri::command]
 async fn send(
@@ -373,25 +415,8 @@ async fn send(
         let layout = app.layout(&handheld)?;
         let mut ids = ids;
         if let Some(option) = patch {
-            let d = app.data();
-            let made = tracked(&window, &app.send, "patch", |job| {
-                // No total yet: the patch is still being downloaded.
-                job.progress(0, 0);
-                maker::make(
-                    &option,
-                    &d.roms,
-                    &d.lists,
-                    &d.settings.output_folder,
-                    &app.net,
-                    &app.store,
-                    job,
-                )
-            })?;
-            ids = vec![made_id(&made)];
-            let mut data = app.data.lock().unwrap();
-            data.made.retain(|m| made_id(m) != ids[0]);
-            data.made.push(made);
-            app.store.save("made", &data.made)?;
+            let output = app.data().settings.output_folder;
+            ids = vec![app.make(&window, &option, Some(&output))?];
         }
         let plan = card::plan(app.items(&ids), &card, &layout)?;
         let report = tracked(&window, &app.send, "copy", |job| {
@@ -447,6 +472,8 @@ pub fn run() {
         })
         .setup(|tauri| {
             let paths = tauri.path();
+            #[cfg(target_os = "android")]
+            secret::keep_in(paths.app_local_data_dir()?);
             let store = Store::open(paths.app_local_data_dir()?)?;
             let mut settings: Settings = store.load("settings").unwrap_or_default();
             if settings.output_folder.as_os_str().is_empty() {
@@ -492,6 +519,9 @@ pub fn run() {
             connected,
             preview,
             send,
+            patch_here,
+            rom_folders,
+            subfolders,
             stop
         ])
         .run(tauri::generate_context!())

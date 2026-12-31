@@ -41,13 +41,18 @@ const data = {
     (title, i) => ({ game_id: 900 + i, title, system: systems[i].id, system_name: systems[i].name, achievements: 20 + i * 13, icon: null })),
 };
 
-function fakeBackend({ data, first }) {
+function fakeBackend({ data, first, here }) {
   const callbacks = {};
   let next = 1, progress = [];
   const snapshot = () => ({
     settings: { ...data.settings, ...(first ? { setup_done: false, rom_folders: [], handhelds: [] } : {}) },
-    has_key: !first, systems: data.systems, layouts: data.layouts, games: data.games, problems: [],
+    has_key: !first, systems: data.systems, layouts: data.layouts, games: data.games, problems: [], here: !!here,
   });
+  if (here) {
+    let allowed = false;
+    window.AndroidDevice = { canReadFiles: () => allowed, askForFiles: () => (allowed = true),
+      drives: () => JSON.stringify([{ name: "Internal storage", path: "/storage/emulated/0" }, { name: "SD card", path: "/storage/1A2B-3C4D" }]) };
+  }
   const emit = (payload) => progress.forEach((id) => callbacks[id]?.({ event: "progress", id, payload }));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   const list = (game, earned) => {
@@ -67,6 +72,13 @@ function fakeBackend({ data, first }) {
     achievements: () => ({ points: 1200, softcore_points: 40, recent: [{ ...list(1, 1)[0], game_id: 1, game_title: "Amber Trail" }], games: data.games.filter((g) => g.game_id && g.status === "achievements")
       .map((g, i) => ({ game_id: g.game_id, title: g.title, icon: "", last: String(9e5 - i), earned: i % 5 === 4 ? g.achievements : (i * 13) % g.achievements, total: g.achievements })) }),
     game_achievements: ({ gameId, earned }) => list(gameId, earned),
+    rom_folders: () => [{ root: "/storage/1A2B-3C4D/ROMs", systems: 8 }],
+    subfolders: ({ path }) => ["Download", "Music", "ROMs"].map((n) => `${path}/${n}`),
+    save_settings: () => null,
+    patch_here: async () => {
+      emit({ task: "patch", done: 0, total: 0 }), await wait(300), emit({ task: "patch", done: 1, total: 3 }), await wait(700);
+      return data.games;
+    },
     preview: ({ ids }) => ({ free: 101e9, items: ids.map((id, i) => ({ id, title: data.games.find((g) => g.id === id).title,
       folder: "Roms\\snes", size: 4e6, state: i % 9 === 8 ? "same" : i === 3 ? "different" : "new" })) }),
     send: async ({ patch }) => {
@@ -173,6 +185,75 @@ for (const [size, w, h] of [["desktop", 1280, 800], ["handheld", 960, 540]]) {
   await intro.page.waitForTimeout(200);
   await intro.shot(`${size}-24-first-look`);
   await intro.page.close();
+}
+
+// The app on a handheld, used with its buttons only. Sizes are what Android reports, with the density.
+for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-small", 427, 320, 1.5], ["android-square", 411, 411, 1.75]]) {
+  const context = async (first) => {
+    const c = await browser.newContext({ viewport: { width: w, height: h }, screen: { width: w, height: h }, deviceScaleFactor: density, isMobile: true, hasTouch: true });
+    const page = await c.newPage();
+    page.setDefaultTimeout(5000);
+    page.on("pageerror", (e) => (console.error(e.message), errors.push(e.message)));
+    await page.route("**/Badge/*", (r) => r.fulfill({ body: badge, contentType: "image/png" }));
+    await page.addInitScript(fakeBackend, { data, first, here: true });
+    await page.goto("http://localhost:5173");
+    await page.waitForTimeout(500);
+    const shot = async (name) => {
+      await page.screenshot({ path: `${out}/${size}-${name}.png` });
+      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) errors.push(`${size}-${name} scrolls sideways`);
+    };
+    const pad = async (...buttons) => {
+      for (const b of buttons) await page.evaluate((b) => window.__pad(b), b), await page.waitForTimeout(120);
+    };
+    const see = async (text) => {
+      if (!(await page.getByText(text).first().isVisible().catch(() => false))) errors.push(`${size}: "${text}" isn't there`);
+    };
+    return { page, shot, pad, see };
+  };
+  const { page, shot, pad, see } = await context(false);
+  await shot("01-games");
+  await pad("down", "down", "up", "a");
+  await page.waitForTimeout(700);
+  await pad("down", "down", "a");
+  await shot("02-game");
+  await see("French translation");
+  await pad("a");
+  await page.waitForTimeout(500);
+  await see("French translation)");
+  await shot("03-patching");
+  await page.waitForTimeout(800);
+  await shot("04-ready");
+  await see("Ready to play");
+  await pad("a", "b", "y");
+  await shot("05-one-system");
+  await pad("r1");
+  await page.waitForTimeout(600);
+  await shot("06-discover");
+  await pad("r1");
+  await page.waitForTimeout(500);
+  await pad("down", "right");
+  await shot("07-my-achievements");
+  await pad("r1", "down");
+  await shot("08-settings");
+  await pad("a");
+  await page.waitForTimeout(200);
+  await shot("09-settings-page");
+  await pad("b");
+  await see("Introduction");
+  await page.close();
+
+  const start = await context(true);
+  await start.shot("20-intro");
+  await start.see("Old games, new goals");
+  await start.pad("a", "a", "a");
+  await start.see("Choose your ROM folder");
+  await start.pad("a", "a");
+  await start.shot("21-permission");
+  await start.pad("a", "a");
+  await start.page.waitForTimeout(800);
+  await start.shot("22-folders");
+  await start.see("SD card, ROMs");
+  await start.page.close();
 }
 await browser.close();
 if (errors.length) {

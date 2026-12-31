@@ -1,6 +1,7 @@
-import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
+import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { api, count, type Game, type Progress } from "./api";
 import { Castle, type Score } from "./Castle";
+import { Hints, useBack } from "./device";
 import { Details } from "./Details";
 import type { Sending } from "./App";
 import { Icon } from "./Icon";
@@ -62,6 +63,7 @@ export function Games(props: {
   scanning: boolean;
   progress: Progress | null;
   picker: ReactNode;
+  here: boolean;
   target: ReactNode;
   handheld: string | null;
   on: Runs;
@@ -99,14 +101,7 @@ export function Games(props: {
   const available = (Object.keys(filters) as Filter[]).filter(
     (f) => f !== "patched" || games.some((g) => g.made_from),
   );
-  useEffect(() => {
-    if (!open) return;
-    const back = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !document.querySelector("dialog[open]")) setOpen(false);
-    };
-    addEventListener("keydown", back);
-    return () => removeEventListener("keydown", back);
-  }, [open]);
+  useBack(open, () => setOpen(false));
 
   const toggle = (id: string) =>
     setPicked((old) => {
@@ -181,7 +176,7 @@ export function Games(props: {
               </option>
             ))}
           </select>
-          <button className="link" onClick={() => (picking ? stopPicking() : setPicking(true))}>
+          <button className="link" hidden={props.here} onClick={() => (picking ? stopPicking() : setPicking(true))}>
             {picking ? "Cancel" : "Select"}
           </button>
         </header>
@@ -254,6 +249,7 @@ export function Games(props: {
           key={chosen.id}
           game={chosen}
           hasKey={props.hasKey}
+          here={props.here}
           target={props.target}
           handheld={props.handheld}
           on={props.on}
@@ -261,6 +257,7 @@ export function Games(props: {
           onClose={() => setOpen(false)}
         />
       )}
+      {open ? <Hints a="Choose" b="Back" /> : <Hints a="Open" x="Search" y="System" />}
     </div>
   );
 }

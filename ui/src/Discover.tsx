@@ -2,6 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "
 import { api, count, type Achievement, type Game, type Hack, type System } from "./api";
 import { Badge } from "./Badge";
 import { Castle } from "./Castle";
+import { Hints, useBack } from "./device";
 import { Details } from "./Details";
 import type { Sending } from "./App";
 import { Icon } from "./Icon";
@@ -36,6 +37,7 @@ export function Discover(props: {
   systems: System[];
   hasKey: boolean;
   scanning: boolean;
+  here: boolean;
   target: ReactNode;
   handheld: string | null;
   on: Runs;
@@ -49,6 +51,7 @@ export function Discover(props: {
   const [current, setCurrent] = useState<number | null>(null);
   const [open, setOpen] = useState(false);
   const search = useDeferredValue(key(text));
+  useBack(open, () => setOpen(false));
 
   useEffect(() => {
     if (!scanning) api.hacks().then(setHacks, () => setHacks([]));
@@ -146,6 +149,7 @@ export function Discover(props: {
           key={chosen.game_id}
           hack={chosen}
           hasKey
+          here={props.here}
           target={props.target}
           handheld={props.handheld}
           on={props.on}
@@ -153,6 +157,7 @@ export function Discover(props: {
           onClose={() => setOpen(false)}
         />
       )}
+      {open ? <Hints a="Choose" b="Back" /> : <Hints a="Open" x="Search" y="System" />}
     </div>
   );
 }

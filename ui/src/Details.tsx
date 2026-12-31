@@ -8,7 +8,7 @@ import { PlayWith, type Runs } from "./PlayWith";
 import { api, count, patchTitle, size, type Game, type Hack, type Patch } from "./api";
 
 /** What there is to say about this file beyond its number of achievements. */
-function explain(g: Game): string | null {
+function explain(g: Game, here: boolean): string | null {
   if (g.error) return `This file couldn't be read: ${g.error}.`;
   if (g.made_from) return `Made by this app from ${g.made_from}.${g.patch ? ` Patch: ${g.patch}.` : ""}`;
   switch (g.status) {
@@ -19,9 +19,9 @@ function explain(g: Game): string | null {
     case "unverified":
       return "This file is too large to check, so it was matched by name.";
     case "no_achievements":
-      return "You can still send it to your handheld.";
+      return here ? "You can still play it." : "You can still send it to your handheld.";
     case "not_recognised":
-      return "This file isn't in any list the app knows. You can still send it to your handheld.";
+      return `This file isn't in any list the app knows.${here ? "" : " You can still send it to your handheld."}`;
     case "not_checked":
       return "Add your RetroAchievements key in Settings to check for achievements.";
   }
@@ -32,6 +32,8 @@ export function Details(props: {
   game?: Game;
   hack?: Hack;
   hasKey: boolean;
+  /** Running on the handheld itself: patch in place instead of sending. */
+  here: boolean;
   target: ReactNode;
   handheld: string | null;
   on: Runs;
@@ -69,7 +71,7 @@ export function Details(props: {
   }, [system, gameId, hack, props.hasKey]);
 
   const patch = patches?.find((p) => p.md5 === choice) ?? null;
-  const note = game && explain(game);
+  const note = game && explain(game, props.here);
 
   return (
     <aside aria-label={title}>
@@ -141,9 +143,18 @@ export function Details(props: {
         </div>
       </div>
       <footer>
-        {props.target}
+        {props.here ? (
+          <p>
+            {patch
+              ? "Your original file stays as it is. The patched copy is saved beside it."
+              : game && "This one is on your handheld already. Nothing to patch."}
+          </p>
+        ) : (
+          props.target
+        )}
         <button
           className="main"
+          hidden={props.here && !patch && !!game}
           disabled={!game && !patch}
           onClick={() =>
             props.onSend({
@@ -155,7 +166,7 @@ export function Details(props: {
             })
           }
         >
-          <span>Send to {props.handheld ?? "handheld"}</span>
+          <span>{props.here ? "Patch and save" : `Send to ${props.handheld ?? "handheld"}`}</span>
         </button>
       </footer>
     </aside>

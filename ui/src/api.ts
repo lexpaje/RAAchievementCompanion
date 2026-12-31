@@ -94,6 +94,8 @@ export interface Snapshot {
   layouts: Preset[];
   games: Game[];
   problems: string[];
+  /** The app runs on the handheld itself, so there is nothing to send. */
+  here: boolean;
 }
 
 export interface Drive {
@@ -178,6 +180,9 @@ export const api = {
     invoke<Plan>("preview", { ids, handheld, card }),
   send: (ids: string[], patch: Patch | null, handheld: string, card: string, replace: boolean) =>
     invoke<{ report: Report; games: Game[] }>("send", { ids, patch, handheld, card, replace }),
+  patchHere: (patch: Patch) => invoke<Game[]>("patch_here", { patch }),
+  romFolders: (drives: string[]) => invoke<{ root: string; systems: number }[]>("rom_folders", { drives }),
+  subfolders: (path: string) => invoke<string[]>("subfolders", { path }),
   achievements: (fresh: boolean) => invoke<Achievements | null>("achievements", { fresh }),
   gameAchievements: (gameId: number, earned: number) =>
     invoke<Achievement[]>("game_achievements", { gameId, earned }),
