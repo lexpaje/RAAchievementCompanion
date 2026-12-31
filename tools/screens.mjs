@@ -145,10 +145,37 @@ const open = async (w, h, first = false) => {
   const shot = async (name) => {
     await page.screenshot({ path: `${out}/${name}.png` });
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) errors.push(`${name} scrolls sideways`);
+    for (const t of await crossed(page)) errors.push(`${name}: "${t}" runs into a progress bar`);
   };
   const press = (name) => page.getByRole("button", { name }).first().click();
   return { page, shot, press };
 };
+
+/** Text that shows on top of a progress bar. */
+const crossed = (page) => page.evaluate(() => {
+  const found = [];
+  const seen = (e, r) => {
+    let { left, top, right, bottom } = r;
+    for (let p = e; p && p !== document.body; p = p.parentElement) {
+      if (getComputedStyle(p).overflowY === "visible") continue;
+      const b = p.getBoundingClientRect();
+      left = Math.max(left, b.left), right = Math.min(right, b.right), top = Math.max(top, b.top), bottom = Math.min(bottom, b.bottom);
+    }
+    return { left, top, right, bottom };
+  };
+  const bars = [...document.querySelectorAll(".bar, .prog")].map((e) => [e, seen(e, e.getBoundingClientRect())]);
+  const walk = document.createTreeWalker(document.getElementById("root"), NodeFilter.SHOW_TEXT);
+  while (bars.length && walk.nextNode()) {
+    const text = walk.currentNode, range = document.createRange();
+    range.selectNodeContents(text);
+    for (const r of range.getClientRects()) {
+      const t = seen(text.parentElement, r);
+      for (const [bar, b] of bars)
+        if (!bar.contains(text) && Math.min(t.right, b.right) - Math.max(t.left, b.left) > 1 && Math.min(t.bottom, b.bottom) - Math.max(t.top, b.top) > 1) found.push(text.data.slice(0, 30));
+    }
+  }
+  return found;
+});
 
 const only = process.argv[3];
 for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640], ["windows-narrow", 760, 520], ["windows-large", 1920, 1080]].filter(([s]) => !only || only === s)) {
@@ -261,7 +288,7 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
 }
 
 // The app on a handheld, used with its buttons only. Sizes are what Android reports, with the density.
-for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-small", 427, 320, 1.5], ["android-square", 411, 411, 1.75], ["android-old", 427, 320, 1.5]].filter(([s]) => !only || only === s)) {
+for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-small", 427, 320, 1.5], ["android-square", 411, 411, 1.75], ["android-duo-one", 827, 720, 1.5], ["android-old", 427, 320, 1.5]].filter(([s]) => !only || only === s)) {
   const context = async (first) => {
     const c = await browser.newContext({ viewport: { width: w, height: h }, screen: { width: w, height: h }, deviceScaleFactor: density, isMobile: true, hasTouch: true });
     const page = await c.newPage();
@@ -298,6 +325,7 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
           errors.push(`${name}: text without a box in ${loose}`);
       await page.screenshot({ path: `${out}/${size}-${name}.png` });
       if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) errors.push(`${size}-${name} scrolls sideways`);
+      for (const t of await crossed(page)) errors.push(`${size}-${name}: "${t}" runs into a progress bar`);
     };
     const pad = async (...buttons) => {
       for (const b of buttons) await page.evaluate((b) => window.__pad(b), b), await page.waitForTimeout(120);
@@ -308,7 +336,7 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
     return { page, shot, pad, see };
   };
   const { page, shot, pad, see } = await context(false);
-  const solo = w < 700;
+  const solo = size !== "android-wide";
   await shot("01-games");
   await pad("a");
   await page.waitForTimeout(700);

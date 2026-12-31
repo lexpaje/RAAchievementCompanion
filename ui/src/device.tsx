@@ -44,7 +44,8 @@ export interface Look {
 const measure = (): Look => {
   const [w, h] = [innerWidth, innerHeight];
   if (device) {
-    const solo = w < 800;
+    // Side by side, the menu and the filters need this much.
+    const solo = w < 940;
     return { solo, wide: solo && w > h * 1.2, brief: true, name: solo ? "and sm" : "and p6" };
   }
   const solo = w < 940;
