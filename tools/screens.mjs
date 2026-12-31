@@ -269,6 +269,17 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
     page.on("pageerror", (e) => (console.error(e.message), errors.push(e.message)));
     await drawings(page);
     await page.addInitScript(fakeBackend, { data, first, here: true });
+    // Old browser parts refuse these selectors, and the whole screen fails with them.
+    if (size === "android-old")
+      await page.addInitScript(() => {
+        for (const [on, name] of [[Element, "matches"], [Element, "closest"], ...[Element, Document].flatMap((c) => [[c, "querySelector"], [c, "querySelectorAll"]])]) {
+          const real = on.prototype[name];
+          on.prototype[name] = function (s) {
+            if (/:(is|has|where)\(|:not\([^)]*[ ,>+~]/.test(s)) throw new SyntaxError(`'${s}' is not a valid selector on old browsers`);
+            return real.call(this, s);
+          };
+        }
+      });
     await page.goto("http://localhost:5173");
     // An old browser part, without gaps between boxes in a line.
     if (size === "android-old") await page.evaluate(() => (document.documentElement.classList.add("nogap")));

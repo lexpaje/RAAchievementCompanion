@@ -244,7 +244,7 @@ export function Page(props: {
     if (!e) return;
     const look = () => {
       setMore(e.scrollHeight - e.scrollTop - e.clientHeight > 4);
-      setBare(!e.parentElement!.querySelector("button:not(.hints *):not(.bk), input, select, summary"));
+      setBare(![...e.parentElement!.querySelectorAll("button, input, select, summary")].some((b) => !b.matches(".hints *, .bk")));
     };
     look();
     e.addEventListener("scroll", look);
