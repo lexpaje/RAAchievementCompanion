@@ -281,6 +281,16 @@ async fn patches(app: State<'_, Arc<App>>, system: String, game_id: u32) -> Repl
     .await
 }
 
+/// Which original a hack needs, and whether the user has it.
+#[tauri::command]
+async fn original(app: State<'_, Arc<App>>, patch: PatchOption) -> Reply<maker::Original> {
+    work(&app, move |app| {
+        let d = app.data();
+        maker::original(&patch, &d.roms, &d.lists, &app.net, &app.store)
+    })
+    .await
+}
+
 #[tauri::command]
 async fn search_hacks(app: State<'_, Arc<App>>, text: String, system: Option<String>) -> Reply<Vec<Hack>> {
     work(&app, move |app| Ok(app.data().lists.search_hacks(&text, system.as_deref()))).await
@@ -426,6 +436,7 @@ pub fn run() {
             scan_games,
             check_patches,
             patches,
+            original,
             search_hacks,
             drives,
             add_handheld,

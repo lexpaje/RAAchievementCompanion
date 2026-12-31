@@ -341,6 +341,14 @@ fn scan_patch_and_copy() {
     assert!(absent.contains("Absent Game (USA)"), "{absent}");
     let bad = make("n64", 4, "Bad Result").1.unwrap_err().to_string();
     assert!(bad.contains("thrown away"), "{bad}");
+    let needs = |game: u32, system: &str, name: &str| {
+        let options = lists.patches(system, game, &w.net, &w.store, "good", &[]).unwrap();
+        let o = options.iter().find(|o| o.name.starts_with(name)).unwrap().clone();
+        let found = maker::original(&o, &roms, &lists, &w.net, &w.store).unwrap();
+        (found.name.unwrap(), found.owned)
+    };
+    assert_eq!(needs(2, "nes", "Test Quest"), ("Test Quest (USA)".into(), Some(true)));
+    assert_eq!(needs(4, "n64", "Needs Absent"), ("Absent Game (USA)".into(), Some(false)));
     assert_eq!(snapshot(&out).len(), 3, "failed attempts leave nothing behind");
     // Making the same game again reuses the file.
     assert_eq!(make("n64", 4, "Time Trials").1.unwrap().path, kart.path);

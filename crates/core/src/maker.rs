@@ -26,6 +26,46 @@ struct Clues {
     crcs: HashSet<u32>,
 }
 
+/// The original a patch needs, as far as the download tells.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct Original {
+    pub name: Option<String>,
+    /// None when only trying the patch can tell.
+    pub owned: Option<bool>,
+}
+
+/// Downloads the patch and looks up its original, without patching anything.
+pub fn original(
+    option: &PatchOption,
+    roms: &[Rom],
+    lists: &Lists,
+    net: &Net,
+    store: &Store,
+) -> Result<Original> {
+    let (patches, clues) = open(&net.patch(store, &option.url)?)?;
+    if patches.is_empty() {
+        bail!("The download has no patch the app can use");
+    }
+    let found = roms.iter().find(|r| {
+        r.prints.iter().any(|p| {
+            clues.crcs.contains(&p.crc)
+                || clues.md5s.contains(&p.md5)
+                || patches.iter().any(|f| patch::source_crc(&f.data) == Some(p.crc))
+        })
+    });
+    let name = needed(&patches, &clues, lists, &option.system);
+    Ok(match found {
+        Some(rom) => Original {
+            name: name.or_else(|| Some(rom.stem())),
+            owned: Some(true),
+        },
+        None => Original {
+            owned: name.is_some().then_some(false),
+            name,
+        },
+    })
+}
+
 pub fn make(
     option: &PatchOption,
     roms: &[Rom],
