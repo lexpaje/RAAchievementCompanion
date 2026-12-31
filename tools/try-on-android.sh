@@ -75,6 +75,7 @@ see "Amber Trail" 20; see "Cloud Courier"; shot 10-games
 keys BUTTON_B DPAD_DOWN BUTTON_A
 see "Connect RetroAchievements"; shot 11-game
 keys BUTTON_B BUTTON_R1; sleep 1; shot 12-discover
+keys BUTTON_R1; see "Popular games"; shot 12b-popular
 keys BUTTON_R1; shot 13-my-achievements
 keys BUTTON_R1; see "ROM folder"; shot 14-settings
 keys DPAD_DOWN DPAD_DOWN BUTTON_A; see "Not available"; shot 15-emulators

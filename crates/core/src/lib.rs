@@ -10,6 +10,7 @@ pub mod names;
 pub mod net;
 pub mod offers;
 pub mod patch;
+pub mod popular;
 pub mod rom;
 pub mod scan;
 pub mod store;

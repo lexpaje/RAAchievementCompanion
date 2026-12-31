@@ -61,6 +61,15 @@ const data = {
   ],
 };
 
+// Made-up series, with one game that the user has in each.
+data.popular = { problem: null, series: ["Amber", "Bramble", "Cloud"], games: [] };
+for (let i = 0; i < 160; i++) {
+  const from = can[i % 5 ? 30 + i : i / 5];
+  const name = data.popular.series[i % 4] ?? "Dune";
+  data.popular.games.push({ id: i % 5 ? 50000 + i : from.game_id, system: from.system, series: i % 4 < 3 ? [name] : [], title: i % 9 === 4 ? `${name} Version ${i} / ${name} Other Version ${i}` : `${name} Tale ${i + 1}`,
+    icon: `/Images/${i % 15}.png`, players: Math.round(61000 / (1 + i / 6)), achievements: 20 + (i % 50), points: 400 });
+}
+
 function fakeBackend({ data, first, here }) {
   const callbacks = {};
   let next = 1, progress = [];
@@ -87,7 +96,7 @@ function fakeBackend({ data, first, here }) {
   const commands = {
     "plugin:event|listen": ({ handler }) => (progress.push(handler), handler),
     start: snapshot, scan_games: snapshot, stop: () => null,
-    offers: () => data.offers, find_emulators: () => data.emulators, connected: () => ["F:\\", null],
+    offers: () => data.offers, popular_games: () => data.popular, find_emulators: () => data.emulators, connected: () => ["F:\\", null],
     drives: () => [{ path: "F:\\", name: "SD CARD", total: 256e9, free: 101e9, removable: true }],
     unreadable_cards: () => data.blocked ?? [], card_layout: () => null,
     achievements: () => ({ points: 1200, softcore_points: 40, recent: list(1, 5).slice(0, 5).map((a) => ({ ...a, game_id: 1, game_title: "Amber Trail" })), games: data.games.filter((g) => g.game_id && g.status === "achievements")
@@ -222,6 +231,16 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await press(/^Translations?/);
   await page.waitForTimeout(200);
   await shot(`${size}-15-translations`);
+  await press("Popular");
+  await page.waitForTimeout(400);
+  await shot(`${size}-40-popular`);
+  await press("By system");
+  await page.waitForTimeout(300);
+  await shot(`${size}-41-popular-systems`);
+  await row(/Tale 1/);
+  await page.waitForTimeout(600);
+  await shot(`${size}-42-popular-game`);
+  await back();
   await press("My achievements");
   await page.waitForTimeout(900);
   await shot(`${size}-16-my-achievements`);
@@ -351,6 +370,22 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await page.waitForTimeout(600);
   await shot("14-hack");
   if (solo) await pad("b");
+  await pad("r1");
+  await page.waitForTimeout(400);
+  await shot("40-popular");
+  await see("Amber Tale 1");
+  await pad("down", "a");
+  await page.waitForTimeout(600);
+  await shot("41-popular-game");
+  await see("Players so far");
+  await pad("b", "y");
+  await shot("42-popular-show");
+  await see("All series");
+  await pad("down", "a");
+  await see("All systems");
+  await pad("b");
+  await page.waitForTimeout(200);
+  await shot("43-popular-systems");
   await pad("r1");
   await page.waitForTimeout(900);
   await shot("15-my-achievements");

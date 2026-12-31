@@ -51,6 +51,25 @@ export interface Offer {
   file: string;
 }
 
+/** A game many people play. */
+export interface PopularGame {
+  id: number;
+  system: string;
+  series: string[];
+  title: string;
+  icon: string;
+  /** Everyone who has played it so far, or null while that isn't known. */
+  players: number | null;
+  achievements: number;
+  points: number;
+}
+export interface Popular {
+  series: string[];
+  /** Most players first. */
+  games: PopularGame[];
+  problem: string | null;
+}
+
 export interface Handheld {
   name: string;
   path: string;
@@ -184,6 +203,7 @@ export const api = {
   scan: (fresh: boolean) => invoke<Snapshot>("scan_games", { fresh }),
   /** Everything that can be patched, or null while that isn't known. */
   offers: () => invoke<Offer[] | null>("offers"),
+  popular: () => invoke<Popular | null>("popular_games"),
   removeCopy: (id: string, handheld: string | null, card: string | null) =>
     invoke<Snapshot>("remove_copy", { id, handheld, card }),
   drives: () => invoke<Drive[]>("drives"),

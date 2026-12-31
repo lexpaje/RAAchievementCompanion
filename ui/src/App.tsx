@@ -12,10 +12,11 @@ import { Intro } from "./Intro";
 import { Bar, Halves } from "./kit";
 import { Mine } from "./Mine";
 import { look } from "./model";
+import { Popular } from "./Popular";
 import { PickFolder } from "./PickFolder";
 import { SettingsPage } from "./SettingsPage";
 
-const views: [View, string][] = [["games", "Games"], ["discover", "Discover"], ["mine", "My achievements"], ["settings", "Settings"]];
+const views: [View, string][] = [["games", "Games"], ["discover", "Discover"], ["popular", "Popular"], ["mine", "My achievements"], ["settings", "Settings"]];
 
 export function App() {
   const [state, setState] = useState<Snapshot | null>(null);
@@ -203,6 +204,7 @@ export function App() {
         <Halves open={open || !!flow.now?.shown}>
           {view === "games" && <Games band={<Band progress={progress} problem={problem} onDismiss={() => setProblem(null)} />} />}
           {view === "discover" && <Discover band={<Band progress={progress} problem={problem} onDismiss={() => setProblem(null)} />} />}
+          {view === "popular" && <Popular band={<Band progress={progress} problem={problem} onDismiss={() => setProblem(null)} />} />}
           {view === "mine" && <Mine />}
           {view === "settings" && <SettingsPage onSelect={setSetting} />}
         </Halves>

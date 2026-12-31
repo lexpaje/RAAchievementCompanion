@@ -5,6 +5,7 @@ use companion_core::hash::{crc32, md5_hex, ra_hash};
 use companion_core::layouts::Layout;
 use companion_core::library::{Lists, PatchKind, PatchOption, Status};
 use companion_core::net::Net;
+use companion_core::popular::popular;
 use companion_core::scan::{drop_ignored, scan, Rom};
 use companion_core::store::Store;
 use companion_core::{maker, Job};
@@ -556,6 +557,54 @@ fn progress_is_read_in_pages_and_remembered() {
     for file in walkdir::WalkDir::new(dir.path()).into_iter().flatten().filter(|f| f.file_type().is_file()) {
         assert!(!fs::read_to_string(file.path()).unwrap().contains("0xH00"), "trigger logic is never kept");
     }
+}
+
+#[test]
+fn popular_games_come_from_one_request_per_system() {
+    let game = |id: &str, title: &str, players: u32| {
+        serde_json::json!({"type": "games", "id": id, "attributes": {"title": title, "playersTotal": players,
+            "badgeUrl": "https://media.example/Images/012.png", "achievementsPublished": 9, "pointsTotal": 90}})
+    };
+    let page = |games: &[serde_json::Value]| serde_json::json!({ "data": games }).to_string().into_bytes();
+    let at = |console: u32| format!("/games?filter%5BsystemId%5D={console}&sort=-playersTotal&page%5Bsize%5D=100");
+    let mut pages: HashMap<String, Vec<u8>> = [2, 3, 4, 5, 6, 18].map(|c| (at(c), page(&[]))).into();
+    pages.insert(at(7), page(&[game("1", "Test Mario", 900), game("2", "~Hack~ Test Mario", 800), game("3", "Test Quest", 700)]));
+    pages.insert(at(4), page(&[game("4", "Pokemon Test Red | Pokemon Test Blue", 950)]));
+    let (base, log) = serve(pages);
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().into()).unwrap();
+    let mut net = Net::new();
+    net.ra_v2_base = base;
+    net.ra_gap = Duration::ZERO;
+    for _ in 0..2 {
+        let all = popular(&net, &store, "good", &Default::default());
+        assert_eq!(all.problem, None);
+        assert_eq!(all.series, ["Pokémon", "Mario"]);
+        assert_eq!(all.games.iter().map(|g| (g.system, g.game.id)).collect::<Vec<_>>(), [("gb", 4), ("nes", 1), ("nes", 3)]);
+        assert_eq!(all.games[0].game.title, "Pokemon Test Red / Pokemon Test Blue");
+        assert_eq!((all.games[0].game.icon.as_str(), all.games[0].game.players), ("/Images/012.png", Some(950)));
+    }
+    let seen = log.lock().unwrap();
+    assert_eq!(seen.len(), 7, "remembered");
+    assert!(!seen.iter().any(|p| p.contains("good")), "the key is never part of an address");
+}
+
+#[test]
+fn series_still_show_without_the_player_counts() {
+    let (base, log) = serve(HashMap::new());
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().into()).unwrap();
+    let game = |id: u32, title: &str| {
+        serde_json::json!({"id": id, "title": title, "achievements": 5, "points": 50, "icon": "", "hashes": []})
+    };
+    store.put("ra-games-7", &[game(1, "Test Mario"), game(3, "Test Quest")]).unwrap();
+    let mut net = Net::new();
+    net.ra_v2_base = base;
+    net.ra_gap = Duration::ZERO;
+    let all = popular(&net, &store, "good", &Default::default());
+    assert!(all.problem.is_some());
+    assert_eq!(all.games.iter().map(|g| (g.game.id, g.game.players)).collect::<Vec<_>>(), [(1, None)]);
+    assert_eq!(log.lock().unwrap().len(), 1, "one failure is enough");
 }
 
 #[test]

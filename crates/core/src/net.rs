@@ -1,6 +1,7 @@
 //! Fetching the public lists, game data and patches. Nothing here ever fetches a ROM.
 
 use crate::offers::Listed;
+use crate::popular::Played;
 use crate::store::Store;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -18,6 +19,8 @@ const MAX_PATCH: u64 = 150 << 20;
 pub struct Net {
     agent: ureq::Agent,
     pub ra_base: String,
+    /// Their newer API, the only one that can sort games by players.
+    pub ra_v2_base: String,
     pub dat_base: String,
     pub patch_base: String,
     pub patch_list: String,
@@ -149,6 +152,7 @@ impl Net {
         Net {
             agent: config.into(),
             ra_base: "https://retroachievements.org/API".into(),
+            ra_v2_base: "https://api.retroachievements.org/v2".into(),
             dat_base: "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat"
                 .into(),
             patch_base: "https://raw.githubusercontent.com/RetroAchievements/RAPatches".into(),
@@ -165,6 +169,10 @@ impl Net {
         for (k, v) in query {
             req = req.query(k, v);
         }
+        Self::read(req, limit)
+    }
+
+    fn read(req: ureq::RequestBuilder<ureq::typestate::WithoutBody>, limit: u64) -> Result<(u16, Vec<u8>)> {
         // The error is not passed on, because it can contain the address and so the API key.
         let mut res = req.call().map_err(|e| match e {
             ureq::Error::Timeout(_) => anyhow::anyhow!("the server took too long to answer"),
@@ -180,19 +188,42 @@ impl Net {
         Ok((status, body))
     }
 
-    fn ra(&self, endpoint: &str, key: &str, args: &[(&str, &str)]) -> Result<Value> {
-        {
-            let mut last = self.last_ra.lock().unwrap();
-            if let Some(wait) = last.and_then(|t| self.ra_gap.checked_sub(t.elapsed())) {
-                std::thread::sleep(wait);
-            }
-            *last = Some(Instant::now());
+    /// Keeps a pause between any two requests to RetroAchievements.
+    fn wait_for_ra(&self) {
+        let mut last = self.last_ra.lock().unwrap();
+        if let Some(wait) = last.and_then(|t| self.ra_gap.checked_sub(t.elapsed())) {
+            std::thread::sleep(wait);
         }
+        *last = Some(Instant::now());
+    }
+
+    fn ra(&self, endpoint: &str, key: &str, args: &[(&str, &str)]) -> Result<Value> {
+        self.wait_for_ra();
         let mut query = vec![("y", key)];
         query.extend_from_slice(args);
-        let (status, body) = self
-            .get(&format!("{}/{endpoint}", self.ra_base), &query, 200 << 20)
-            .context("RetroAchievements didn't respond")?;
+        let answer = self.get(&format!("{}/{endpoint}", self.ra_base), &query, 200 << 20);
+        Self::ra_answer(answer)
+    }
+
+    /// The newer API takes the key in a header, so it must never follow a redirect elsewhere.
+    fn ra_v2(&self, path: &str, key: &str, args: &[(&str, &str)]) -> Result<Value> {
+        self.wait_for_ra();
+        let mut req = self
+            .agent
+            .get(format!("{}/{path}", self.ra_v2_base))
+            .config()
+            .max_redirects(0)
+            .build()
+            .header("X-API-Key", key)
+            .header("Accept", "application/vnd.api+json");
+        for (k, v) in args {
+            req = req.query(k, v);
+        }
+        Self::ra_answer(Self::read(req, 20 << 20))
+    }
+
+    fn ra_answer(answer: Result<(u16, Vec<u8>)>) -> Result<Value> {
+        let (status, body) = answer.context("RetroAchievements didn't respond")?;
         match status {
             200 => serde_json::from_slice(&body)
                 .context("RetroAchievements sent an answer the app doesn't understand"),
@@ -313,6 +344,29 @@ impl Net {
 
     pub fn ra_games_cached(&self, store: &Store, console: u32) -> Option<Vec<RaGame>> {
         store.cached(&format!("ra-games-{console}"), u64::MAX)
+    }
+
+    /// A system's 100 games with the most players, asked for once a week.
+    pub fn most_played(&self, store: &Store, console: u32, key: &str) -> Result<Vec<Played>> {
+        let file = format!("most-played-{console}");
+        if let Some(games) = store.cached(&file, 7 * DAY) {
+            return Ok(games);
+        }
+        let id = console.to_string();
+        let args = [("filter[systemId]", id.as_str()), ("sort", "-playersTotal"), ("page[size]", "100")];
+        let value = self.ra_v2("games", key, &args)?;
+        let games: Vec<Played> = value["data"]
+            .as_array()
+            .context("RetroAchievements sent an answer the app doesn't understand")?
+            .iter()
+            .filter_map(parse_played)
+            .collect();
+        store.put(&file, &games)?;
+        Ok(games)
+    }
+
+    pub fn most_played_cached(&self, store: &Store, console: u32) -> Option<Vec<Played>> {
+        store.cached(&format!("most-played-{console}"), u64::MAX)
     }
 
     pub fn ra_hashes(&self, store: &Store, game: u32, key: &str) -> Result<Vec<RaHash>> {
@@ -518,6 +572,19 @@ fn parse_game(v: &Value) -> Option<RaGame> {
                     .collect()
             })
             .unwrap_or_default(),
+    })
+}
+
+fn parse_played(v: &Value) -> Option<Played> {
+    let a = &v["attributes"];
+    Some(Played {
+        id: number(&v["id"])?,
+        title: a["title"].as_str()?.to_string(),
+        // The whole address; the app keeps only the "/Images/067895.png" at its end.
+        icon: a["badgeUrl"].as_str().and_then(|u| Some(u[u.find("/Images/")?..].to_string())).unwrap_or_default(),
+        players: Some(number(&a["playersTotal"])?),
+        achievements: number(&a["achievementsPublished"]).unwrap_or(0),
+        points: number(&a["pointsTotal"]).unwrap_or(0),
     })
 }
 
