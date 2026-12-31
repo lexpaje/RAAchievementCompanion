@@ -2,9 +2,9 @@
 
 Find the achievements in the games you already own, try ROM hacks, and put them on your handheld.
 
-> **In development (0.1).** There is no download yet, and the app has not been tested with real games on Windows.
+> **In development (0.1).** There is no download yet, and the app has not been tested with real games, a real account or a real SD card.
 
-![The Games screen, listing each game with its achievement status](docs/images/games.png)
+![My achievements, with each game's earned achievements and a castle whose windows light up](docs/images/achievements.png)
 
 Unofficial: not affiliated with or endorsed by [RetroAchievements](https://retroachievements.org).
 
@@ -12,42 +12,43 @@ Unofficial: not affiliated with or endorsed by [RetroAchievements](https://retro
 
 ## How to use it
 
-**1. Choose your ROM folder.** To see achievements and patches, also enter your RetroAchievements username and web API key. The app links to the page that shows the key.
+**1. Set it up.** A short introduction asks for your ROM folder, then your RetroAchievements username and web API key. You can skip any step and do it later in Settings.
 
-<img src="docs/images/setup.png" width="480" alt="The first screen, with a button to choose a ROM folder and boxes for the RetroAchievements username and web API key">
+<img src="docs/images/setup.png" width="560" alt="The introduction, asking you to choose your ROM folder">
 
-**2. Pick a game and a version.** Choose your own file, or a patched version such as a translation or bonus set. The app also suggests an emulator to play it with.
+**2. Pick a game and a version.** In **Games**, choose your original file or a patched version, such as a translation or bonus set. The app also suggests an emulator to play it with.
 
-![A selected game with its versions on the right, and the Send to handheld button below them](docs/images/send.png)
+![A selected game with its versions on the right, and the Send to button below them](docs/images/send.png)
 
-**3. Press Send to handheld.** Put the handheld's SD card in your computer's card reader. The first time, choose the card and name the handheld. If the card has no game folders yet, also choose what the handheld runs. The app then patches, checks and copies the game.
+**3. Press Send to.** Put the handheld's SD card in your computer's card reader. The first time, choose what the handheld runs, then its card and a name. The app then patches, checks and copies the game.
 
-<img src="docs/images/sent.png" width="420" alt="The message shown when a game has been copied and checked">
+<img src="docs/images/sending.png" width="480" alt="The four sending steps: download the patch, patch a copy, check the copy, copy to the SD card">
 
-To send several games at once, press **Select** on the Games screen.
+To send several games at once, press **Select** in Games.
+
+**4. Play and earn.** Sign in to RetroAchievements in your emulator. **My achievements** shows your points and progress. Each game has a castle, and what you earn lights its windows.
 
 ### Which handhelds work
 
-The app uses the game folders already on the card. For an empty card, it knows the folder names for Android, muOS, Knulli, Batocera, ROCKNIX, ArkOS, Onion, MinUI and NextUI. For anything else, you name the folders yourself. You can change them later in Settings.
+The app uses the game folders already on the card. For an empty card, it knows the folder names for Android, muOS, Knulli, Batocera, ROCKNIX, ArkOS, Onion, MinUI and NextUI. For anything else, choose **Something else** and name the folders yourself. You can change them later in Settings.
 
 Windows can't read the cards of some Linux handhelds. The app tells you when that happens. Don't let Windows format the card, because that erases it.
 
 ### Find ROM hacks
 
-A ROM hack is a fan-made game built from an original. Open **Patches**, then **Hacks**, and search by name or system. You need the original game in your ROM folder.
+A ROM hack is a fan-made version of an old game. **Discover** lists hacks that have achievements. If the app finds the original game in your ROM folder, it shows it beside the hack. You need that original to make the hack.
 
-![The Hacks list, with the number of achievements in each hack](docs/images/hacks.png)
+![Discover, with hacks on the left and some of the chosen hack's achievements on the right](docs/images/discover.png)
 
 ### What the labels mean
 
-| Label | Meaning |
+| In the list | Meaning |
 | --- | --- |
-| Achievements | RetroAchievements accepts your file. |
-| Achievements with another version | The game has achievements, but not for your file. |
-| Achievements, file not checked | The game was matched by name, because the file is too large to check. |
-| No achievements | The game is known, but has no achievements. |
-| Not recognised | The file is not in any list the app knows. |
-| Not checked yet | Add your key in Settings to check. |
+| A score, such as 13/31 | Achievements earned, and how many there are. Large games are matched by name only. |
+| other version | The game has achievements, but not for your file. |
+| none | The game has no achievements. |
+| not recognised | The file is not in any list the app knows. |
+| not checked | Connect your account in Settings to check. |
 
 You can send any of them to your handheld.
 
@@ -89,8 +90,7 @@ Your API key is kept in Windows' credential storage and sent only to RetroAchiev
 
 ## Planned
 
-- A Discover screen for ROM hacks, replacing Patches
-- Your achievement progress, and a short introduction for newcomers
+- Pictures of your achievements to share
 - An Android app for handhelds, with dual-screen support
 - Copying over USB, and patching disc games
 
@@ -118,4 +118,4 @@ The installer appears in `target/release/bundle/nsis`.
 
 ---
 
-Screenshots show the app's real screens with made-up games. The look is still changing.
+Screenshots show the app's real screens with made-up games.
