@@ -209,7 +209,8 @@ export function GameRow({ game: g }: { game: Game }) {
         <b>{g.title}</b>
         <small>
           {g.system_name}
-          {g.made_from ? " · Patched" : g.tags && ` · ${g.tags}`}
+          {g.made_from && " · Patched"}
+          {g.tags && ` · ${g.tags}`}
         </small>
       </span>
       <span className={`status ${g.status}`} title={g.by_name ? "Identified by file name only" : undefined}>

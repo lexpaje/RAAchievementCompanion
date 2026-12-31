@@ -258,7 +258,7 @@ impl Lists {
             games.push(Game {
                 id: made_id(m),
                 title: tidy(&m.title),
-                tags: String::new(),
+                tags: tags(&crate::rom::stem_of(&m.path.to_string_lossy())),
                 system_name: systems::by_id(&m.system).map_or(m.system.clone(), |s| s.name.into()),
                 system: m.system.clone(),
                 file: m.path.file_name().unwrap_or_default().to_string_lossy().into(),
@@ -332,10 +332,7 @@ impl Lists {
         let title = if recognised { plain(&full) } else { stem.clone() };
         Game {
             id: rom.id.clone(),
-            tags: full
-                .find(['(', '['])
-                .filter(|_| recognised)
-                .map_or(String::new(), |i| full[i..].to_string()),
+            tags: if recognised { tags(&full) } else { String::new() },
             title: move_article(&title),
             system: rom.system.clone(),
             system_name: system.map_or(rom.system.clone(), |s| s.name.into()),
@@ -471,6 +468,11 @@ pub fn tidy(title: &str) -> String {
         Some((base, set)) => format!("{base}: {set}"),
         None => t.to_string(),
     }
+}
+
+/// The "(USA) (Rev 1)" part of a file name.
+fn tags(name: &str) -> String {
+    name.find(['(', '[']).map_or(String::new(), |i| name[i..].to_string())
 }
 
 fn move_article(title: &str) -> String {

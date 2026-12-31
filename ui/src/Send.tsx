@@ -117,7 +117,7 @@ export function Send(props: {
         onCancel={props.onClose}
       />
     );
-  } else if (busy) {
+  } else if (busy || (single && card && !finished)) {
     const copying = progress?.task === "copy";
     body = (
       <>
@@ -213,7 +213,7 @@ export function Send(props: {
         close();
       }}
     >
-      {body}
+      <div className="stack">{body}</div>
     </dialog>
   );
 }

@@ -503,7 +503,7 @@ dialog {
 dialog::backdrop {
   background: rgb(0 0 0 / 0.4);
 }
-dialog[open],
+.stack,
 .add {
   display: grid;
   gap: 14px;
