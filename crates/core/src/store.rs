@@ -16,7 +16,6 @@ pub struct Store {
 #[serde(default)]
 pub struct Settings {
     pub rom_folders: Vec<PathBuf>,
-    pub output_folder: PathBuf,
     pub handhelds: Vec<Handheld>,
     pub account: Option<crate::net::Account>,
     pub setup_done: bool,

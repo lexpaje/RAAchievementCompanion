@@ -14,7 +14,7 @@ use companion_core::{emulators, maker, Job};
 use anyhow::Context;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
@@ -130,7 +130,7 @@ impl App {
     }
 
     /// Makes a patched copy and remembers it. Returns its id.
-    fn make(&self, window: &AppHandle, offer: &Offer, output: Option<&Path>) -> anyhow::Result<String> {
+    fn make(&self, window: &AppHandle, offer: &Offer) -> anyhow::Result<String> {
         let d = self.data();
         let key = secret::get().context("Connect RetroAchievements in Settings first")?;
         let made = tracked(window, &self.send, "patch", |job| {
@@ -140,7 +140,7 @@ impl App {
             let mut last = anyhow::anyhow!("RetroAchievements doesn't offer this patch any more");
             // One download can hold a patch for each region; the user has one of them.
             for option in &options {
-                match maker::make(option, &d.roms, &d.lists, output, &self.net, &self.store, job) {
+                match maker::make(option, &d.roms, &d.lists, &self.net, &self.store, job) {
                     Ok(made) => return Ok(made),
                     Err(e) => last = e,
                 }
@@ -310,7 +310,7 @@ async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) ->
         })?;
         // Patched games are listed separately, even when they sit inside a ROM folder.
         let made: HashSet<&PathBuf> = d.made.iter().map(|m| &m.path).collect();
-        roms.retain(|r| !r.path.starts_with(&d.settings.output_folder) && !made.contains(&r.path));
+        roms.retain(|r| !made.contains(&r.path));
         app.store.save("roms", &roms)?;
         let key = secret::get();
         let (lists, problems) = tracked(&window, &app.scan, "lists", |job| {
@@ -428,16 +428,14 @@ async fn preview(
     .await
 }
 
-/// Patch and check only. On the handheld itself the copy is kept beside the original.
+/// Patch and check only. The copy is kept beside the original.
 #[tauri::command]
 async fn patch_here(window: AppHandle, app: State<'_, Arc<App>>, offer: Offer) -> Reply<(String, Vec<Game>)> {
     work(&app, move |app| {
         let _guard = begin(&app.send)?;
-        let output = app.data().settings.output_folder;
-        let output = (!cfg!(target_os = "android")).then_some(output.as_path());
         // Before Android 11, apps can't write to a card.
-        let made = app.make(&window, &offer, output).map_err(|e| match e.downcast_ref::<std::io::Error>() {
-            Some(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
+        let made = app.make(&window, &offer).map_err(|e| match e.downcast_ref::<std::io::Error>() {
+            Some(io) if cfg!(target_os = "android") && io.kind() == std::io::ErrorKind::PermissionDenied => {
                 anyhow::anyhow!("Android doesn't let apps save here. Copy the game to the handheld's own storage and try again")
             }
             _ => e,
@@ -477,8 +475,7 @@ async fn send(
         let mut ids = ids;
         let mut made = None;
         if let Some(offer) = offer {
-            let output = app.data().settings.output_folder;
-            let id = app.make(&window, &offer, Some(&output))?;
+            let id = app.make(&window, &offer)?;
             made = Some(id.clone());
             ids = vec![id];
         }
@@ -569,13 +566,7 @@ pub fn run() {
             #[cfg(target_os = "android")]
             secret::keep_in(paths.app_local_data_dir()?);
             let store = Store::open(paths.app_local_data_dir()?)?;
-            let mut settings: Settings = store.load("settings").unwrap_or_default();
-            if settings.output_folder.as_os_str().is_empty() {
-                settings.output_folder = paths
-                    .document_dir()
-                    .or_else(|_| paths.app_local_data_dir())?
-                    .join("Patched games");
-            }
+            let settings: Settings = store.load("settings").unwrap_or_default();
             let mut net = Net::new();
             redirect(&mut net);
             let mut roms = store.load("roms").unwrap_or_default();

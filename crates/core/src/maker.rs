@@ -26,12 +26,11 @@ struct Clues {
     crcs: HashSet<u32>,
 }
 
-/// Keeps the result in its system's folder inside `output`, or beside the original without one.
+/// Keeps the result beside the original, in a zip of its own when the original is in an archive.
 pub fn make(
     option: &PatchOption,
     roms: &[Rom],
     lists: &Lists,
-    output: Option<&Path>,
     net: &Net,
     store: &Store,
     job: &Job,
@@ -87,19 +86,22 @@ pub fn make(
             _ => ext_of(&rom.file_name()),
         };
         let mut name = output_name(option, &patches[p].name, &ext, system.exts);
-        // The copy never shares the original's name, not even when that one is zipped.
-        if rom::stem_of(&name).eq_ignore_ascii_case(&rom.stem()) {
+        // The copy never shares the original's name, nor that of the archive the original is in.
+        let archive = rom::stem_of(&rom.path.to_string_lossy());
+        if [rom.stem(), archive].iter().any(|n| rom::stem_of(&name).eq_ignore_ascii_case(n)) {
             name = format!("{} (Patched).{ext}", rom::stem_of(&name));
         }
-        let folder = match output {
-            Some(output) => output.join(system.id),
-            None => rom.path.parent().context("The original has no folder")?.to_path_buf(),
-        };
-        std::fs::create_dir_all(&folder)
-            .with_context(|| format!("Couldn't create the folder {}", folder.display()))?;
-        let path = free_path(&folder, &name, console, &option.md5);
+        let folder = rom.path.parent().context("The original has no folder")?;
+        let zipped = rom.inner.is_some();
+        let file = if zipped { format!("{}.zip", rom::stem_of(&name)) } else { name };
+        let path = free_path(folder, &file, console, &option.md5);
         if !path.exists() {
-            write_atomic(&path, &result).context("Couldn't save the patched game")?;
+            if zipped {
+                // The game inside is called the same as its zip.
+                result = rom::zip_one(&format!("{}.{ext}", rom::stem_of(&path.to_string_lossy())), &result)?;
+            }
+            write_atomic(&path, &result)
+                .with_context(|| format!("Couldn't save the patched game in {}", folder.display()))?;
         }
         return Ok(Made {
             path,
@@ -222,8 +224,17 @@ fn output_name(option: &PatchOption, patch_name: &str, ext: &str, exts: &[&str])
 
 /// Never overwrites a different file that happens to have the same name.
 fn free_path(folder: &Path, name: &str, console: u32, md5: &str) -> PathBuf {
+    let fits = |d: &[u8]| ra_hash(console, d).as_deref() == Some(md5);
     let same = |p: &Path| {
-        std::fs::read(p).is_ok_and(|d| ra_hash(console, &d).as_deref() == Some(md5))
+        if !rom::is_archive(&ext_of(&p.to_string_lossy())) {
+            return std::fs::read(p).is_ok_and(|d| fits(&d));
+        }
+        let mut found = false;
+        let read = rom::each_in_archive(p, rom::MAX_ROM, &|_| true, &mut |_, d| {
+            found |= fits(&d);
+            Ok(())
+        });
+        read.is_ok() && found
     };
     let first = folder.join(name);
     if !first.exists() || same(&first) {

@@ -20,6 +20,8 @@ export interface Job {
 type Trouble = "out" | "full" | "wrong" | "net" | "other";
 export interface Flow extends Job {
   is: "nocard" | "busy" | "done" | "kept" | "failed";
+  /** A card is in, so the game goes there too. */
+  sends: boolean;
   step: number;
   part: number;
   trouble: Trouble;
@@ -42,9 +44,9 @@ export interface Card {
   free: number | null;
 }
 
-const steps = (f: Job, sends: boolean) => [
+const steps = (f: Flow) => [
   ...(f.offer ? ["Download the patch", "Patch a copy", "Check the copy"] : []),
-  sends ? "Send it to the card" : "Save it beside your original",
+  f.sends ? "Send it to the card" : "Save it beside your original",
 ];
 
 export function useFlow(props: {
@@ -80,8 +82,8 @@ export function useFlow(props: {
 
   const run = useCallback(
     async (job: Job) => {
-      const sends = !device && !!hand;
-      setNow({ ...job, is: "busy", step: 0, part: 0, trouble: "other", problem: "", report: null, made: null, shown: true });
+      const sends = !device && !!hand && !!card;
+      setNow({ ...job, is: "busy", sends, step: 0, part: 0, trouble: "other", problem: "", report: null, made: null, shown: true });
       const done = (part: Partial<Flow>) => {
         change(part);
         if (latest.current?.shown) refocus();
@@ -93,7 +95,7 @@ export function useFlow(props: {
           props.onSelect(made);
           return done({ is: "done", part: 1, made });
         }
-        const { report, games, sent, made } = await api.send(job.ids, job.offer, hand.name, card!.path, !!job.replace);
+        const { report, games, sent, made } = await api.send(job.ids, job.offer, hand.name, card.path, !!job.replace);
         props.onChange({ games, sent });
         if (made) props.onSelect(made);
         if (report.stopped) return setNow(null);
@@ -107,7 +109,7 @@ export function useFlow(props: {
         if (job.offer) await api.start().then((s) => props.onChange({ games: s.games }), () => {});
         if (job.game) props.onSelect(job.game.id);
         if (/^stopped$/i.test(problem)) return setNow(null);
-        const gone = sends && !(await api.connected().catch(() => [card!.path])).includes(card!.path);
+        const gone = sends && !(await api.connected().catch(() => [card.path])).includes(card.path);
         const trouble = gone
           ? "out"
           : /free space/.test(problem)
@@ -125,8 +127,9 @@ export function useFlow(props: {
 
   const start = (job: Job) => {
     if (now?.is === "busy") return change({ shown: true });
-    if (!device && hand && !card)
-      setNow({ ...job, is: "nocard", step: 0, part: 0, trouble: "other", problem: "", report: null, made: null, shown: true });
+    // A copy can be made without the card, and sent later.
+    if (!device && hand && !card && !job.offer)
+      setNow({ ...job, is: "nocard", sends: true, step: 0, part: 0, trouble: "other", problem: "", report: null, made: null, shown: true });
     else run(job);
     enterPage();
   };
@@ -199,8 +202,8 @@ function Tree({ of: f, first, second }: { of: Flow; first: string; second: strin
 
 /** Patching and sending, from the first step to "ready" or what went wrong. */
 export function FlowPage({ flow: f }: { flow: Flow }) {
-  const { flow, hand, emus, showGame, scan } = useApp();
-  const sends = !device && !!hand;
+  const { state, flow, hand, emus, showGame, scan } = useApp();
+  const { sends } = f;
   const name = hand?.name ?? "";
   const single = !!f.offer || f.ids.length === 1;
   const what = single ? f.title : count(f.ids.length, "game");
@@ -211,7 +214,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
   };
   useKeys({ b: busy ? flow.stop : f.is === "done" ? finish : flow.close });
 
-  const all = steps(f, sends);
+  const all = steps(f);
   const Steps = () => (
     <ol className="steps">
       {all.map((s, i) => (
@@ -264,7 +267,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
     return page(
       <>
         <h1 className="s">Put in {name}'s SD card</h1>
-        <p>Use the card reader on your computer. {f.offer ? "Patching" : "Sending"} starts by itself.</p>
+        <p>Use the card reader on your computer. Sending starts by itself.</p>
       </>,
       <div className="cardp">
         <Held name={name} big />
@@ -344,6 +347,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
   const system = f.offer?.system ?? f.system;
   const emulator = system && (sends ? emusFor(system, "android")[0] : (bestEmulator(emus.all, system) ?? emusFor(system)[0]));
   const folder = f.report?.folder;
+  const file = f.made && state.games.find((g) => g.id === f.made)?.file;
   return page(
     <div className="okh">
       <Sq k="did" />
@@ -353,7 +357,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
       <Tree
         of={f}
         first={f.offer ? "Your original, not changed" : folder ? `In ${folder} on ${name}` : `On ${name}`}
-        second={sends ? `On ${name}${folder ? `, in ${folder}` : ""}` : device ? "Saved beside your original" : "In your folder of patched copies"}
+        second={sends ? `On ${name}${folder ? `, in ${folder}` : ""}` : "Saved beside your original"}
       />
       {!single && f.report && (
         <>
@@ -368,6 +372,8 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
         {sends && "You can take the card out now. "}
         {single && emulator && `Play it in ${emulator}${sends ? ` on ${name}` : ""}, signed in to RetroAchievements.`}
       </p>
+      {file && <p className="tip">{file} is in the same folder as your original.</p>}
+      {f.offer && !sends && !device && hand && <p className="tip">To play it on {name}, open your new copy and send it.</p>}
       {f.offer && (
         <div className="score">
           <b className="n">{f.offer.achievements}</b>

@@ -5,6 +5,7 @@ use companion_core::hash::{crc32, md5_hex, ra_hash};
 use companion_core::layouts::Layout;
 use companion_core::library::{Lists, PatchKind, PatchOption, Status};
 use companion_core::net::Net;
+use companion_core::rom::{each_in_archive, read_rom, MAX_ROM};
 use companion_core::scan::{drop_ignored, scan, Rom};
 use companion_core::store::Store;
 use companion_core::{maker, Job};
@@ -282,6 +283,16 @@ impl World {
     }
 }
 
+fn names_in(zip: &Path) -> Vec<String> {
+    let mut names = Vec::new();
+    each_in_archive(zip, MAX_ROM, &|_| true, &mut |name, _| {
+        names.push(name);
+        Ok(())
+    })
+    .unwrap();
+    names
+}
+
 fn snapshot(dir: &Path) -> Vec<(String, String)> {
     let mut all: Vec<_> = walkdir::WalkDir::new(dir)
         .into_iter()
@@ -318,13 +329,12 @@ fn scan_patch_and_copy() {
     assert_eq!(games.len(), 10, "tracks and pictures aren't games");
 
     // Four ways in: IPS found through its readme, BPS past a copier header, N64 byte order, wrong result.
-    let out = w.dir.path().join("patched");
     let offers = lists.offers().unwrap();
     let make = |file: &str, name: &str| {
         let offer = offers.iter().find(|o| o.file.ends_with(file)).unwrap();
         let options = lists.patches(offer, &w.net, &w.store, "good").unwrap();
         let o = options.iter().find(|o| o.name.starts_with(name)).unwrap().clone();
-        let made = maker::make(&o, &roms, &lists, Some(&out), &w.net, &w.store, &job(&NO));
+        let made = maker::make(&o, &roms, &lists, &w.net, &w.store, &job(&NO));
         (o, made)
     };
     let of = |game: u32| offers.iter().filter(|o| o.original == Some(game)).map(|o| (o.kind, o.name.as_str())).collect::<Vec<_>>();
@@ -334,39 +344,48 @@ fn scan_patch_and_copy() {
     let (o, hack) = make("2-Remix.zip", "Test Quest - Remix");
     let (hack, remix) = (hack.unwrap(), o.clone());
     assert_eq!((hack.file.as_str(), hack.patch.as_str()), ("NES/Hacks/Test Quest/2-Remix.zip", "Test Quest - Remix"));
-    assert_eq!(hack.path, out.join("nes").join("Test Quest - Remix.nes"));
-    assert!(fs::read(&hack.path).unwrap().starts_with(b"NES\x1a"));
+    assert_eq!(hack.path, w.dir.path().join("roms/nes/Test Quest - Remix.zip"));
+    // The original is in a zip, so the copy is too, with the new name inside as well.
+    assert_eq!(names_in(&hack.path), ["Test Quest - Remix.nes"]);
+    assert!(read_rom(&hack.path, Some("Test Quest - Remix.nes")).unwrap().starts_with(b"NES\x1a"));
     let land = make("3-TestLand.zip", "Test Land (Fr)").1.unwrap();
     assert_eq!(ra_hash(3, &fs::read(&land.path).unwrap()).unwrap(), land.md5);
-    let (o, kart) = make("5-Time.zip", "Time Trials");
+    let (_, kart) = make("5-Time.zip", "Time Trials");
     let kart = kart.unwrap();
     assert_eq!(kart.path.file_name().unwrap(), "Time Trials.z64");
-    let beside = maker::make(&o, &roms, &lists, None, &w.net, &w.store, &job(&NO)).unwrap();
     let source = roms.iter().find(|r| r.stem() == kart.made_from).unwrap();
-    assert_eq!(beside.path, source.path.with_file_name("Time Trials.z64"));
-    fs::remove_file(&beside.path).unwrap();
-    // The original is in a zip, and the user has another file with the new name: both stay as they are.
+    assert_eq!(kart.path, source.path.with_file_name("Time Trials.z64"));
+    // The user has another file with the new name: it and the original stay as they are.
     let zipped = roms.iter().find(|r| r.stem() == hack.made_from).unwrap();
     assert!(zipped.path.ends_with("Test Quest (USA).zip"));
-    let (zip, taken) = (fs::read(&zipped.path).unwrap(), zipped.path.with_file_name("Test Quest - Remix.nes"));
+    let (zip, taken) = (fs::read(&zipped.path).unwrap(), hack.path.clone());
+    let kept = fs::read(&taken).unwrap();
     fs::write(&taken, b"mine").unwrap();
-    let make_beside = |o: &PatchOption| maker::make(o, &roms, &lists, None, &w.net, &w.store, &job(&NO)).unwrap();
-    let copy = make_beside(&remix);
-    assert_eq!(copy.path, taken.with_file_name("Test Quest - Remix (2).nes"));
-    assert_eq!(ra_hash(7, &fs::read(&copy.path).unwrap()).unwrap(), remix.md5);
+    let again = |o: &PatchOption| maker::make(o, &roms, &lists, &w.net, &w.store, &job(&NO)).unwrap();
+    let copy = again(&remix);
+    assert_eq!(copy.path, taken.with_file_name("Test Quest - Remix (2).zip"));
+    assert_eq!(names_in(&copy.path), ["Test Quest - Remix (2).nes"]);
+    let inside = read_rom(&copy.path, Some("Test Quest - Remix (2).nes")).unwrap();
+    assert_eq!(ra_hash(7, &inside).unwrap(), remix.md5);
+    assert_eq!(again(&remix).path, copy.path, "making it again reuses the zip");
     // A patch listed under the original's own name still gives a copy with its own name.
-    let same = make_beside(&PatchOption { name: "Test Quest (USA).nes".into(), ..remix });
-    assert_eq!(same.path, taken.with_file_name("Test Quest (USA) (Patched).nes"));
+    let same = again(&PatchOption { name: "Test Quest (USA).nes".into(), ..remix.clone() });
+    assert_eq!(same.path, taken.with_file_name("Test Quest (USA) (Patched).zip"));
     assert_eq!(fs::read(&taken).unwrap(), b"mine");
     assert_eq!(fs::read(&zipped.path).unwrap(), zip);
-    for made in [&taken, &copy.path, &same.path] {
+    // A new scan reads the zipped copy as the version RetroAchievements accepts.
+    let found = w.scan(vec![]);
+    let found = found.iter().find(|r| r.path == copy.path).unwrap();
+    assert_eq!(found.ra_hash.as_ref(), Some(&remix.md5));
+    for made in [&copy.path, &same.path] {
         fs::remove_file(made).unwrap();
     }
+    fs::write(&taken, kept).unwrap();
     let absent = make("5-Absent.zip", "Needs Absent").1.unwrap_err().to_string();
     assert!(absent.contains("Absent Game (USA)"), "{absent}");
     let bad = make("5-Time.zip", "Bad Result").1.unwrap_err().to_string();
     assert!(bad.contains("thrown away"), "{bad}");
-    assert_eq!(snapshot(&out).len(), 3, "failed attempts leave nothing behind");
+    assert_eq!(snapshot(&w.dir.path().join("roms")).len(), before.len() + 3, "failed attempts leave nothing behind");
     // Making the same game again reuses the file.
     assert_eq!(make("5-Time.zip", "Time Trials").1.unwrap().path, kart.path);
 
@@ -400,7 +419,7 @@ fn scan_patch_and_copy() {
     assert_eq!((report.copied, report.failed.len(), report.there.len()), (13, 0, 13));
     for f in [
         "ROMS/NES/Test Quest (USA).zip",
-        "ROMS/NES/Test Quest - Remix.nes",
+        "ROMS/NES/Test Quest - Remix.zip",
         "ROMS/SuperNES/Test Land (Fr).sfc",
         "ROMS/psx/Two Tracks.bin",
     ] {
@@ -419,7 +438,7 @@ fn scan_patch_and_copy() {
     // Removing: only a copy the app made, and only when the file is the one that was sent.
     let item = |title: &str| items().into_iter().find(|i| i.title == title).unwrap();
     assert!(card::remove(item("Quiet Game"), &card, &layout).is_err());
-    let sent = card.join("ROMS/NES/Test Quest - Remix.nes");
+    let sent = card.join("ROMS/NES/Test Quest - Remix.zip");
     fs::write(&sent, b"mine").unwrap();
     card::remove(item("Test Quest: Remix"), &card, &layout).unwrap();
     assert!(sent.is_file(), "someone else's file stays");
@@ -427,6 +446,9 @@ fn scan_patch_and_copy() {
     card::remove(item("Test Quest: Remix"), &card, &layout).unwrap();
     assert!(!sent.exists() && made[0].path.is_file());
 
+    for m in &made {
+        fs::remove_file(&m.path).unwrap();
+    }
     assert_eq!(snapshot(&w.dir.path().join("roms")), before, "originals must never change");
 }
 
