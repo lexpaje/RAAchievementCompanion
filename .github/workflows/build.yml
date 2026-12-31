@@ -29,6 +29,33 @@ jobs:
         run: cargo test -p companion-core --locked
       - name: Build the installer
         run: npm run tauri build
+      - name: Install, open and uninstall it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe
+          Start-Process $setup /S -Wait
+          $folder = "$env:LOCALAPPDATA\RAAchievementCompanion"
+          $exe = Get-ChildItem $folder -Filter *.exe | Where-Object Name -ne "uninstall.exe"
+          $app = Start-Process $exe.FullName -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
+          if ($app.MainWindowTitle -ne "RAAchievementCompanion") { throw "No window opened" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
+          [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
+          $picture.Save("$PWD\window.png")
+          Stop-Process $app
+          $app.WaitForExit()
+          Start-Process "$folder\uninstall.exe" /S -Wait
+          Start-Sleep 5
+          if (Test-Path $exe.FullName) { throw "The app is still there after uninstalling" }
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-window
+          path: window.png
       - uses: actions/upload-artifact@v7
         with:
           name: windows-installer
