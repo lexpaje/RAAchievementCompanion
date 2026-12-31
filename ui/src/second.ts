@@ -38,10 +38,39 @@ function viewport(width: number, height: number) {
   return `width=${Math.round(width / zoom)}, user-scalable=no`;
 }
 
+/** The window that is open, or still being filled. */
+let current: Window | null = null;
+const wait = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
+
+/** A new window can't load the app's files for its first moments (seen on Android 11), so this tries again. */
+async function sheet(win: Window, href: string) {
+  for (let tries = 0; tries < 25 && !win.closed; tries++) {
+    const link = win.document.createElement("link");
+    link.rel = "stylesheet";
+    link.href = href;
+    const came = await Promise.race([
+      new Promise<boolean>((done) => {
+        link.onload = () => done(true);
+        link.onerror = () => done(false);
+        win.document.head.append(link);
+      }),
+      wait(2000).then(() => false),
+    ]);
+    if (came) return;
+    link.remove();
+    await wait(100);
+  }
+  // Letters may be plainer then, but everything has its place.
+  const style = win.document.createElement("style");
+  style.textContent = await fetch(href).then((r) => r.text(), () => "");
+  win.document.head.append(style);
+}
+
 window.__second = {
   open(width, height) {
     const win = window.open("", "second");
     if (!win) return window.AndroidDevice?.second?.(false);
+    current = win;
     const doc = win.document;
     // An empty window follows the rules of very old pages, unless it says otherwise.
     doc.open();
@@ -49,25 +78,22 @@ window.__second = {
       `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="${viewport(width, height)}"><meta name="color-scheme" content="dark"><title>Tassei</title></head><body><div id="root"></div></body></html>`,
     );
     doc.close();
-    const styles = [...document.querySelectorAll<HTMLElement>("link[rel=stylesheet], style")].map((from) => {
-      const copy = doc.importNode(from, true);
-      if (from instanceof HTMLLinkElement) (copy as HTMLLinkElement).href = from.href;
-      doc.head.append(copy);
-      return from instanceof HTMLLinkElement ? new Promise((done) => (copy.onload = copy.onerror = done)) : null;
-    });
+    const styles = [...document.querySelectorAll<HTMLElement>("link[rel=stylesheet], style")].map((from) =>
+      from instanceof HTMLLinkElement ? sheet(win, from.href) : void doc.head.append(doc.importNode(from, true)),
+    );
     doc.documentElement.className = document.documentElement.className;
     const root = doc.getElementById("root")!;
     const wide = () => win.innerWidth >= 600 && win.innerWidth > win.innerHeight;
-    // Without its styles the page would show as bare text for a moment.
-    void Promise.race([Promise.all(styles), new Promise((done) => setTimeout(done, 1500))]).then(() => {
-      if (win.closed) return;
+    // Without its styles the page would show as bare text.
+    void Promise.all(styles).then(() => {
+      if (win.closed || current !== win) return;
       set({ win, doc, root, wide: wide() });
       win.addEventListener("resize", () => now?.win === win && now.wide !== wide() && set({ ...now, wide: wide() }));
     });
   },
   close() {
-    const old = now;
     set(null);
-    old?.win.close();
+    current?.close();
+    current = null;
   },
 };

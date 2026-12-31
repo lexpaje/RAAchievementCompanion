@@ -207,6 +207,7 @@ object Second {
   private var showIt: ((View) -> Unit)? = null
 
   private fun close(tell: Boolean) {
+    writing = false
     val (shown, other, old) = Triple(presentation, activity, view)
     presentation = null
     activity = null
@@ -266,19 +267,28 @@ object Second {
 
   // Keyboard
 
+  private var writing = false
+
   /** Buttons always go to the first screen. Only while someone types does the second one get the keys. */
   fun typing(on: Boolean) = ui.post {
+    writing = on
     val shown = presentation?.window
     val at = view ?: return@post
+    val keyboard = at.context.getSystemService(InputMethodManager::class.java)
+    // An open keyboard would keep the keys, with no window left to give them to.
+    if (!on) keyboard?.hideSoftInputFromWindow(at.windowToken, 0)
     if (shown != null) {
       if (on) shown.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
       else shown.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
     }
-    if (!on) return@post
+    if (!on) return@post backToMain()
     at.requestFocus()
-    ui.postDelayed({
-      at.context.getSystemService(InputMethodManager::class.java)?.showSoftInput(at, 0)
-    }, 250)
+    ui.postDelayed({ if (writing && view === at) keyboard?.showSoftInput(at, 0) }, 250)
+  }
+
+  /** Android can go on looking at the second screen for a while, or for good, and then buttons reach nothing. */
+  private fun backToMain() {
+    for (wait in longArrayOf(150, 600)) ui.postDelayed({ if (started && !writing) focusMain() }, wait)
   }
 
   /** After a touch on the second screen Android sends the buttons there. Take them back. */
@@ -320,6 +330,11 @@ object Second {
         it.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
         fill(it)
       }
+    }
+
+    override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+      if (event.actionMasked == MotionEvent.ACTION_UP) backToMain()
+      return super.dispatchTouchEvent(event)
     }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean = key(event) || super.dispatchKeyEvent(event)

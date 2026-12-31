@@ -17,7 +17,8 @@ logged() {
   bad "$1, ${2:-1} times"
 }
 sdk=
-# Android 11 and newer can also tell what is written on the other screen.
+# What is written on either screen. Android 11 tells it only for the first one, so there the pictures have to do.
+there() { [ "$sdk" -lt 33 ] || see "$1"; }
 see() {
   [ "$sdk" -ge 30 ] || return 0
   for _ in $(seq 8); do
@@ -49,36 +50,45 @@ adb logcat -c
 start() { adb shell am start -W -n $app/.MainActivity "$@"; }
 start --ez only_activities "$([ "$how" = activity ] && echo true || echo false)"
 logged "the page has its window on display [0-9]*, $how"
-see "Old games"; shot 1-intro
+there "What RetroAchievements is"; shot 1-intro
 second=$(log | grep -o 'display [0-9]*,' | tail -1 | grep -o '[0-9]*')
 echo "The second screen is display $second"
 keys BUTTON_A; shot 2-folder
 keys BUTTON_A; sleep 4; shot 3-folders
-keys BUTTON_A; sleep 2; see "A patch makes a new copy"; shot 4-new-copy
-keys BUTTON_A; see "Connect your account"; shot 5-account
-# Typing on the second screen.
-if [ "$sdk" -ge 30 ]; then
+keys BUTTON_A; sleep 2; there "How patching works"; shot 4-new-copy
+keys BUTTON_A; there "Connect your account"; shot 5-account
+# Typing on the second screen, and leaving the field in two ways: by closing the keyboard, and with B.
+shown() { adb shell dumpsys input_method | grep -q "mInputShown=true"; }
+field() {
+  local at
   at=$(tr '>' '\n' < "$out/ui.xml" | grep 'EditText' | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | xargs)
   # shellcheck disable=SC2086
   set -- $at
-  if [ $# = 4 ]; then
-    adb shell input -d "$second" tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 3; shot 6-keyboard
-    adb shell input -d "$second" text lantern; sleep 1
-    see "lantern"; shot 7-typed
-  else bad "a text field on the second screen"; fi
-  # Closes the keyboard only while there is one.
-  adb shell dumpsys input_method | grep -q "mInputShown=true" && { ok "keyboard"; adb shell input keyevent 111; sleep 1; }
+  [ $# = 4 ] || { bad "a text field on the second screen"; return; }
+  adb shell input -d "$second" tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 4
+  shown && ok "keyboard opens" || bad "keyboard opens"
+}
+if [ "$sdk" -ge 33 ]; then
+  field; shot 6-keyboard
+  adb shell input -d "$second" text lantern; sleep 1
+  see "lantern"; shot 7-typed
+  keys BUTTON_B; sleep 3; see "How patching works"
+  shown && bad "keyboard closes"
+  keys BUTTON_A; see "Connect your account"; see "lantern"
+  field; adb shell input keyevent BACK; sleep 2
+  shown && bad "keyboard closes on Back"
+  see "Connect your account"
 fi
-keys BUTTON_X; shot 8-emulator
+keys BUTTON_X; there "Sign in to your emulator"; shot 8-emulator
 keys BUTTON_A; sleep 4; shot 9-after
 keys BUTTON_A BUTTON_B BUTTON_B; sleep 1; shot 10-games
-see "Cloud Courier"; see "Connect RetroAchievements"
+see "Cloud Courier"; there "Connect RetroAchievements"
 keys DPAD_DOWN; shot 11-next-game
 keys BUTTON_A; shot 12-in-the-page
-keys BUTTON_B BUTTON_R1 BUTTON_R1 BUTTON_R1; see "ROM folder"; see "Second screen"; shot 13-settings
+keys BUTTON_B BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1; see "ROM folder"; see "Second screen"; shot 13-settings
 # Home, and back again: the same window returns.
 adb shell input keyevent HOME; sleep 3; shot 14-home
-start; sleep 3; see "Lists"; shot 15-back
+start; sleep 3; there "Lists"; shot 15-back
 # The second screen is switched off and on.
 adb shell settings put global overlay_display_devices '""'; sleep 4
 adb shell settings delete global overlay_display_devices; sleep 2; see "ROM folder"; shot 16-one-screen
