@@ -358,7 +358,7 @@ export function EmulatorsFor({ system, onBack }: { system: System; onBack: () =>
       top={
         <>
           <h1 className="s">Play {system.name} games</h1>
-          <p>Tassei found no emulator for them on {HERE}. RetroArch suits most people.</p>
+          <p>Tassei found no emulator for them on {HERE}. RetroArch covers most systems.</p>
         </>
       }
       foot={
@@ -396,7 +396,7 @@ export function EmulatorsPage({ onBack }: { onBack: () => void }) {
       top={
         <>
           <h1>Emulators</h1>
-          <p>They play your games and count your achievements. Tassei only checks them and never changes their settings.</p>
+          <p>Tassei checks these emulators for RetroAchievements support. It doesn't change their settings.</p>
         </>
       }
     >

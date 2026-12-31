@@ -42,8 +42,8 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
   const p = progress?.task === "scan" && progress.total ? progress : null;
   const pages: { title: string; text: ReactNode; go: ReactNode; skip: string; body?: ReactNode }[] = [
     {
-      title: "Old games, new goals",
-      text: "RetroAchievements adds goals to old games you already own, such as beating a boss without a hit. It's free.",
+      title: "What RetroAchievements is",
+      text: "A free website that adds achievements to older games, for example for beating a boss without taking damage.",
       go: <Go look="ink" onClick={next}>Next</Go>,
       skip: "Skip introduction",
     },
@@ -57,8 +57,8 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
       body: has && <Line onClick={chooseFolder}>Add another folder</Line>,
     },
     {
-      title: "A patch makes a new copy",
-      text: "Tassei downloads the patch, applies it to a copy and puts the copy right under your original. Your original stays as it is.",
+      title: "How patching works",
+      text: "Tassei downloads the patch and applies it to a copy of your game. The original file is not changed.",
       go: <Go look="ink" onClick={next}>Next</Go>,
       skip: "Skip",
     },
@@ -70,8 +70,8 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
       body: !has_key && form.fields,
     },
     {
-      title: "Sign in where you play",
-      text: "The emulator counts your achievements, not Tassei. Sign in there with the same account. Tassei's settings have a checklist for each emulator.",
+      title: "Sign in to your emulator",
+      text: "Achievements are recorded by the emulator, not by Tassei. Sign in there with the same account. Settings has a checklist for each emulator.",
       go: <Go look="ink" onClick={finish}>Done</Go>,
       skip: "Skip",
     },
@@ -84,8 +84,8 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
           body: <Bar part={p ? p.done / p.total : 0} />,
         }
       : {
-          title: first ? `Start with ${first.title}` : "You're ready",
-          text: first ? `It's in your folder, needs no patch and has ${count(first.achievements, "achievement")} to earn.` : "Your games are ready.",
+          title: first ? `Start with ${first.title}` : "Setup is finished",
+          text: first ? `This game is in your folder and has ${count(first.achievements, "achievement")} to earn. It needs no patch.` : `${count(state.games.length, "game")} found.`,
           go: first ? <Go look="ink" onClick={() => onDone(first.id)}>{`Show ${first.title}`}</Go> : <Go look="ink" onClick={end}>Show my games</Go>,
           skip: first ? "Show all my games" : "",
         },
@@ -191,7 +191,7 @@ function Art({ step, game }: { step: number; game: Game | null }) {
   if (step === 3)
     return (
       <div className="demo">
-        <Example cover="keep" title="Lantern Keep" sub="Your original, not changed" />
+        <Example cover="keep" title="Lantern Keep" sub="Original" />
         <Example
           kid
           cover="midnight"

@@ -28,12 +28,12 @@ export function Mine() {
     const first = state.games.find((g) => g.status === "achievements" && !g.made_from && scoreOf(g, scores));
     const waiting = state.has_key && !mine;
     const [title, text, does, act]: [string, string, string, (() => void) | null] = !state.has_key
-      ? ["Your achievements go here", "Achievements are goals in old games, such as beating a boss without a hit. RetroAchievements keeps count of them for free.", "Connect RetroAchievements", () => goSetting("account")]
+      ? ["Not connected yet", "Connect RetroAchievements to see the achievements you have earned.", "Connect RetroAchievements", () => goSetting("account")]
       : waiting
         ? ["Reading your achievements", mineProblem ? `${mineProblem}.` : "One moment…", "", null]
         : first
-          ? ["Your first badge goes here", `${first.title} is a good start. It's in your folder and has ${count(first.achievements, "achievement")} to earn.`, `Show ${first.title}`, () => showGame(first.id)]
-          : ["Your first badge goes here", "Play a game with achievements, signed in to RetroAchievements in your emulator.", "Show my games", () => go("games")];
+          ? ["No achievements yet", `${first.title} is in your folder and has ${count(first.achievements, "achievement")} to earn.`, `Show ${first.title}`, () => showGame(first.id)]
+          : ["No achievements yet", "Play a game with achievements, signed in to RetroAchievements in your emulator.", "Show my games", () => go("games")];
     return (
       <>
         <div className="left">
@@ -49,7 +49,7 @@ export function Mine() {
           </div>
           <ListHints of={act ? [["A", does]] : []} />
         </div>
-        <Page top={<h1 className="s">What you will see</h1>}>
+        <Page top={<h1 className="s">On this screen</h1>}>
           <div className="bdx">
             {(["star", "cup", "crown"] as const).map((k) => (
               <span className="bd" key={k}>
@@ -57,7 +57,7 @@ export function Mine() {
               </span>
             ))}
           </div>
-          <p className="tip big">Every badge you earn, the games you finished, and what is next in each one.</p>
+          <p className="tip big">The badges you have earned, the games you have finished, and what is left to earn in each game.</p>
         </Page>
       </>
     );

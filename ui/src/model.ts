@@ -30,21 +30,13 @@ export const kindsMany: Record<Kind, string> = {
   subset: "Subsets",
   other: "Patches",
 };
-/** What a kind is, said about `game`. */
-export const kindSays = (k: Kind, game = "one you have") =>
-  ({
-    improvement: "The same game, nicer to play. It fixes bugs or adds small comforts.",
-    hack: `A new game built from ${game}, with its own levels, story or rules.`,
-    translation: "The same game in another language.",
-    subset: "The same game with extra achievements to earn.",
-    other: "A changed copy of the same game.",
-  })[k];
-export const kindShort: Record<Kind, string> = {
-  improvement: "The same game, nicer to play",
-  hack: "A new game built from this one",
-  translation: "The same game in another language",
-  subset: "Extra achievements for this game",
-  other: "A changed copy of this game",
+/** What a kind is. */
+export const kindSays: Record<Kind, string> = {
+  improvement: "Bug fixes and small changes to the original game.",
+  hack: "A new game built on an existing one, with its own levels, story or rules.",
+  translation: "The original game in another language.",
+  subset: "Extra achievements for the original game.",
+  other: "Any other change to a game.",
 };
 /** Which kinds a list of patches holds, each once. */
 export const kindsIn = (all: { kind: Kind }[]) => kindOrder.filter((k) => all.some((o) => o.kind === k));

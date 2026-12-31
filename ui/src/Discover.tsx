@@ -115,7 +115,7 @@ export function Discover({ band }: { band: ReactNode }) {
   );
   const what = (
     <p className="say">
-      {filter === "all" ? "Fans make new versions of old games. Each one becomes a new copy, and your original stays." : kindSays(filter)}
+      {filter === "all" ? "Patches made by fans, from RetroAchievements' collection." : kindSays[filter]}
     </p>
   );
   return (
@@ -198,14 +198,16 @@ export function Discover({ band }: { band: ReactNode }) {
           <div className="mt">
             {!offers ? (
               <>
-                <h1>New games from old ones</h1>
-                <p>Fans fix, translate and rebuild old games. Tassei makes each one from the original in your ROM folder.</p>
+                <h1>No patches yet</h1>
                 {state.has_key ? (
                   <p>{app.scanning ? "Looking for patches…" : "The list of patches isn't here yet. Tassei tries again when you're online."}</p>
                 ) : (
-                  <Go look="lt" onClick={() => app.goSetting("account")}>
-                    Connect RetroAchievements
-                  </Go>
+                  <>
+                    <p>Connect your account to load the list of patches.</p>
+                    <Go look="lt" onClick={() => app.goSetting("account")}>
+                      Connect RetroAchievements
+                    </Go>
+                  </>
                 )}
               </>
             ) : text ? (
@@ -251,8 +253,8 @@ export function Discover({ band }: { band: ReactNode }) {
       ) : (
         <Page top={<h1 className="s">What a patch is</h1>}>
           <p className="tip big">
-            Fans change a game they love: they fix it, translate it, or build a new game from it. Tassei makes a copy of your
-            original and patches that.
+            A patch changes a game. It can fix bugs, translate the text or turn it into a different game. Tassei applies it to a
+            copy, not to your original file.
           </p>
         </Page>
       )}
@@ -299,7 +301,6 @@ function HackPage({ hack: { offer: o, from, copy, state }, onPanel }: { hack: Ha
               <small>{count(o.points, "point")}</small>
             </span>
           </div>
-          <p className="tip">{kindSays(o.kind, from?.title ?? o.from)}</p>
           {look.wide && !look.name.includes("sm") && <Strip all={all} total={o.achievements} earned={0} n={device ? 10 : 24} />}
         </>
       }
@@ -331,7 +332,7 @@ function HackPage({ hack: { offer: o, from, copy, state }, onPanel }: { hack: Ha
           <span>
             <small>Made from</small>
             <b>{from.title}</b>
-            <small>In your folder. It stays as it is.</small>
+            <small>In your folder</small>
           </span>
         </div>
       ) : (

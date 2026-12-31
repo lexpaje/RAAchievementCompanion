@@ -43,7 +43,7 @@ export function About({ onBack }: { onBack: () => void }) {
     >
       <p className="tip big">Not affiliated with or endorsed by RetroAchievements.</p>
       <p className="tip big">Tassei never provides games or helps find them. Use only games you own.</p>
-      <h2>With thanks to</h2>
+      <h2>Credits</h2>
       <p className="tip">
         RetroAchievements, for the achievements, icons and badges
         <br />
