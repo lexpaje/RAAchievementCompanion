@@ -335,6 +335,17 @@ main {
 .row.on {
   background: var(--tint);
 }
+.icon-tile {
+  width: 40px;
+  height: 40px;
+  flex: none;
+  border-radius: 8px;
+  display: grid;
+  place-items: center;
+  background: var(--hover);
+  color: var(--quiet);
+  font-weight: 600;
+}
 .what {
   flex: 1;
   min-width: 0;
@@ -411,8 +422,7 @@ aside {
 }
 aside > header {
   display: flex;
-  justify-content: space-between;
-  gap: 8px;
+  gap: 12px;
   padding: 16px 12px 12px 20px;
 }
 aside h2 {

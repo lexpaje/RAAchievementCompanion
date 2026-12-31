@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
 import { api, count, labels, type Game, type Patch, type Progress, type System } from "./api";
 import { Details } from "./Details";
+import { Icon } from "./Icon";
 import { List } from "./List";
 
 const filters = {
@@ -205,6 +206,7 @@ export function Games(props: {
 export function GameRow({ game: g }: { game: Game }) {
   return (
     <>
+      <Icon path={g.icon} title={g.title} />
       <span className="what">
         <b>{g.title}</b>
         <small>

@@ -1,4 +1,4 @@
-import { invoke } from "@tauri-apps/api/core";
+import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 
 export type Status =
   | "achievements"
@@ -21,6 +21,7 @@ export interface Game {
   by_name: boolean;
   game_id: number | null;
   achievements: number;
+  icon: string | null;
   patches: number | null;
   patchable: boolean;
   made_from: string | null;
@@ -45,6 +46,8 @@ export interface Hack {
   system: string;
   system_name: string;
   achievements: number;
+  points: number;
+  icon: string | null;
 }
 
 export interface Handheld {
@@ -129,6 +132,10 @@ export const api = {
     invoke<{ report: Report; games: Game[] }>("send", { ids, patch, card, replace }),
   stop: (task: "scan" | "check" | "send") => invoke<void>("stop", { task }),
 };
+
+/** The app fetches the picture once and then serves its own copy. */
+export const picture = (path: string) =>
+  convertFileSrc("", "picture").replace(/\/$/, "") + path;
 
 export function size(bytes: number): string {
   if (bytes >= 1e9) return `${(bytes / 1e9).toFixed(1)} GB`;

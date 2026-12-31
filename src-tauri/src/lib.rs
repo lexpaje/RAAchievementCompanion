@@ -390,6 +390,7 @@ fn redirect(_net: &mut Net) {
         _net.ra_base = format!("{base}/api");
         _net.dat_base = format!("{base}/dat");
         _net.patch_base = format!("{base}/patches");
+        _net.media_base = format!("{base}/media");
         _net.ra_gap = Duration::ZERO;
     }
 }
@@ -399,6 +400,22 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
+        // Pictures come through the app, which keeps a copy of each one it has shown.
+        .register_asynchronous_uri_scheme_protocol("picture", |context, request, responder| {
+            let app = context.app_handle().state::<Arc<App>>().inner().clone();
+            let path = request.uri().path().to_string();
+            tauri::async_runtime::spawn_blocking(move || {
+                let found = app.net.picture(&app.store, &path);
+                let response = tauri::http::Response::builder()
+                    .status(if found.is_ok() { 200 } else { 404 })
+                    .header("Content-Type", "image/png")
+                    .header("Cache-Control", "max-age=604800")
+                    .body(found.unwrap_or_default());
+                if let Ok(response) = response {
+                    responder.respond(response);
+                }
+            });
+        })
         .setup(|tauri| {
             let paths = tauri.path();
             let store = Store::open(paths.app_local_data_dir()?)?;

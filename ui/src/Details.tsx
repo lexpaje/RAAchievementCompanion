@@ -1,6 +1,7 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
+import { Icon } from "./Icon";
 import { api, labels, patchTitle, size, type Game, type Hack, type Patch } from "./api";
 
 /** What the label means for this file, in one or two sentences. */
@@ -69,7 +70,8 @@ export function Details(props: {
   return (
     <aside aria-label={title}>
       <header>
-        <div>
+        <Icon path={(game ?? hack!).icon} title={title} />
+        <div className="grow">
           <h2>{title}</h2>
           <p className="quiet">
             {game?.system_name ?? hack!.system_name}

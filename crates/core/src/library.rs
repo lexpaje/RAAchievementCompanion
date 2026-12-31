@@ -41,6 +41,7 @@ pub struct Game {
     pub by_name: bool,
     pub game_id: Option<u32>,
     pub achievements: u32,
+    pub icon: Option<String>,
     /// Patched versions on offer; None until the app has asked.
     pub patches: Option<usize>,
     pub patchable: bool,
@@ -250,11 +251,7 @@ impl Lists {
         }
         for m in made {
             let Ok(meta) = m.path.metadata() else { continue };
-            let achievements = self
-                .ra
-                .get(m.system.as_str())
-                .and_then(|r| r.game(m.game_id))
-                .map_or(0, |g| g.achievements);
+            let listed = self.ra.get(m.system.as_str()).and_then(|r| r.game(m.game_id));
             games.push(Game {
                 id: made_id(m),
                 title: tidy(&m.title),
@@ -267,7 +264,8 @@ impl Lists {
                 status: Status::Achievements,
                 by_name: false,
                 game_id: Some(m.game_id),
-                achievements,
+                achievements: listed.map_or(0, |g| g.achievements),
+                icon: icon(listed),
                 patches: None,
                 patchable: false,
                 made_from: Some(m.made_from.clone()),
@@ -343,6 +341,7 @@ impl Lists {
             by_name: by_name && recognised,
             game_id: found.map(|g| g.id),
             achievements: found.map_or(0, |g| g.achievements),
+            icon: icon(found),
             patches: None,
             patchable: system.is_some_and(|s| s.patchable),
             made_from: None,
@@ -431,6 +430,8 @@ impl Lists {
                         system: system.id,
                         system_name: system.name,
                         achievements: g.achievements,
+                        points: g.points,
+                        icon: icon(Some(g)),
                     });
                 }
             }
@@ -447,6 +448,8 @@ pub struct Hack {
     pub system: &'static str,
     pub system_name: &'static str,
     pub achievements: u32,
+    pub points: u32,
+    pub icon: Option<String>,
 }
 
 pub fn made_id(m: &Made) -> String {
@@ -468,6 +471,10 @@ pub fn tidy(title: &str) -> String {
         Some((base, set)) => format!("{base}: {set}"),
         None => t.to_string(),
     }
+}
+
+fn icon(game: Option<&RaGame>) -> Option<String> {
+    game.map(|g| g.icon.clone()).filter(|i| !i.is_empty())
 }
 
 /// The "(USA) (Rev 1)" part of a file name.

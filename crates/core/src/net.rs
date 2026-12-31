@@ -18,8 +18,11 @@ pub struct Net {
     pub ra_base: String,
     pub dat_base: String,
     pub patch_base: String,
+    pub media_base: String,
     pub ra_gap: Duration,
     last_ra: Mutex<Option<Instant>>,
+    /// At most this many pictures download at once.
+    picture_gates: [Mutex<()>; 3],
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -27,6 +30,11 @@ pub struct RaGame {
     pub id: u32,
     pub title: String,
     pub achievements: u32,
+    #[serde(default)]
+    pub points: u32,
+    /// Such as "/Images/067895.png".
+    #[serde(default)]
+    pub icon: String,
     pub hashes: Vec<String>,
 }
 
@@ -115,7 +123,9 @@ impl Net {
             dat_base: "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat"
                 .into(),
             patch_base: "https://raw.githubusercontent.com/RetroAchievements/RAPatches".into(),
+            media_base: "https://media.retroachievements.org".into(),
             ra_gap: RA_GAP,
+            picture_gates: Default::default(),
             last_ra: Mutex::new(None),
         }
     }
@@ -291,6 +301,34 @@ impl Net {
         store.cached(&format!("dat-{}", path.replace(['/', ' '], "_")), u64::MAX)
     }
 
+    /// A game icon or achievement badge. Downloaded once, then read from this computer.
+    pub fn picture(&self, store: &Store, path: &str) -> Result<Vec<u8>> {
+        let (folder, name) = path
+            .trim_start_matches('/')
+            .split_once('/')
+            .context("not a picture")?;
+        let number = name.strip_suffix(".png").unwrap_or_default();
+        ensure!(
+            matches!(folder, "Images" | "Badge")
+                && !number.is_empty()
+                && number.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'),
+            "not a picture"
+        );
+        let file = store.dir("pictures")?.join(format!("{folder}-{name}"));
+        if let Ok(data) = std::fs::read(&file) {
+            return Ok(data);
+        }
+        let slot = number.bytes().map(usize::from).sum::<usize>() % self.picture_gates.len();
+        let _turn = self.picture_gates[slot].lock().unwrap_or_else(|e| e.into_inner());
+        if let Ok(data) = std::fs::read(&file) {
+            return Ok(data);
+        }
+        let (status, data) = self.get(&format!("{}/{folder}/{name}", self.media_base), &[], 5 << 20)?;
+        ensure!(status == 200 && data.starts_with(b"\x89PNG"), "the picture isn't available");
+        crate::store::write_atomic(&file, &data)?;
+        Ok(data)
+    }
+
     /// Downloads a patch archive. Only RetroAchievements' own collection is accepted.
     pub fn patch(&self, store: &Store, url: &str) -> Result<std::path::PathBuf> {
         let path = patch_path(url)
@@ -388,6 +426,8 @@ fn parse_game(v: &Value) -> Option<RaGame> {
         id: number(&v["ID"])?,
         title: v["Title"].as_str()?.to_string(),
         achievements: number(&v["NumAchievements"]).unwrap_or(0),
+        points: number(&v["Points"]).unwrap_or(0),
+        icon: text(&v["ImageIcon"]),
         hashes: v["Hashes"]
             .as_array()
             .map(|h| {
@@ -517,10 +557,10 @@ mod tests {
 
     #[test]
     fn reads_api_answers() {
-        let g = serde_json::json!({"Title":"A","ID":"12","NumAchievements":3,"Hashes":["ABCD"]});
+        let g = serde_json::json!({"Title":"A","ID":"12","NumAchievements":3,"Points":30,"ImageIcon":"/Images/1.png","Hashes":["ABCD"]});
         assert_eq!(
             parse_game(&g).unwrap(),
-            RaGame { id: 12, title: "A".into(), achievements: 3, hashes: vec!["abcd".into()] }
+            RaGame { id: 12, title: "A".into(), achievements: 3, points: 30, icon: "/Images/1.png".into(), hashes: vec!["abcd".into()] }
         );
         let h = serde_json::json!({"MD5":"AB","Name":"x.nes","Labels":[],"PatchUrl":null});
         assert_eq!(parse_hash(&h).unwrap().patch_url, None);

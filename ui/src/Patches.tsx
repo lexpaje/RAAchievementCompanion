@@ -2,6 +2,7 @@ import { Search } from "lucide-react";
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, count, type Game, type Hack, type Patch, type Progress, type System } from "./api";
 import { Details } from "./Details";
+import { Icon } from "./Icon";
 import { List } from "./List";
 
 export function Patches(props: {
@@ -98,6 +99,7 @@ export function Patches(props: {
             <List items={yours} label="Games with patches" id={(g) => g.id} selected={game} onOpen={(g) => setGame(g.id)}>
               {(g) => (
                 <>
+                  <Icon path={g.icon} title={g.title} />
                   <span className="what">
                     <b>{g.title}</b>
                     <small>{g.system_name}</small>
@@ -119,6 +121,7 @@ export function Patches(props: {
           <List items={hacks} label="Hacks" id={(h) => h.game_id} selected={hack?.game_id ?? null} onOpen={setHack}>
             {(h) => (
               <>
+                <Icon path={h.icon} title={h.title} />
                 <span className="what">
                   <b>{h.title}</b>
                   <small>{h.system_name}</small>

@@ -477,6 +477,27 @@ fn progress_is_read_in_pages_and_remembered() {
 }
 
 #[test]
+fn pictures_are_kept_and_only_pictures_are_fetched() {
+    let png = b"\x89PNG and so on".to_vec();
+    let (base, log) = serve(HashMap::from([
+        ("/Images/012.png".into(), png.clone()),
+        ("/Images/bad.png".into(), b"<html>".to_vec()),
+    ]));
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().into()).unwrap();
+    let mut net = Net::new();
+    net.media_base = base;
+    for _ in 0..2 {
+        assert_eq!(net.picture(&store, "/Images/012.png").unwrap(), png);
+    }
+    assert_eq!(log.lock().unwrap().len(), 1);
+    for bad in ["/Images/bad.png", "/Images/../x.png", "/UserPic/x.png", "/Images/a/b.png", ""] {
+        assert!(net.picture(&store, bad).is_err(), "{bad}");
+    }
+    assert_eq!(log.lock().unwrap().len(), 2);
+}
+
+#[test]
 fn stopping_a_copy_leaves_no_partial_file() {
     let w = World::new();
     let card = w.dir.path().join("card");
