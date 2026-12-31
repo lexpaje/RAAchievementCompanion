@@ -123,10 +123,11 @@ impl Net {
     }
 
     /// Every game RetroAchievements lists for a system, with the hashes it accepts.
+    /// Their documentation asks apps to keep this answer for a long time.
     pub fn ra_games(&self, store: &Store, console: u32, key: &str, fresh: bool) -> Result<Vec<RaGame>> {
         let file = format!("ra-games-{console}");
         if !fresh {
-            if let Some(games) = store.cached(&file, 7 * DAY) {
+            if let Some(games) = store.cached(&file, 30 * DAY) {
                 return Ok(games);
             }
         }

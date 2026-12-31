@@ -28,7 +28,6 @@ struct Clues {
 
 pub fn make(
     option: &PatchOption,
-    base: Option<&str>,
     roms: &[Rom],
     lists: &Lists,
     output: &Path,
@@ -51,16 +50,13 @@ pub fn make(
     let pool: Vec<&Rom> = roms
         .iter()
         .filter(|r| !r.prints.is_empty())
-        .filter(|r| match base {
-            Some(id) => r.id == id,
-            // Game Boy Color hacks are often made from Game Boy games, and the reverse.
-            None => {
-                r.system == system.id
-                    || (matches!(system.id, "gb" | "gbc") && matches!(r.system.as_str(), "gb" | "gbc"))
-            }
+        // Game Boy Color hacks are often made from Game Boy games, and the reverse.
+        .filter(|r| {
+            r.system == system.id
+                || (matches!(system.id, "gb" | "gbc") && matches!(r.system.as_str(), "gb" | "gbc"))
         })
         .collect();
-    let tries = candidates(&patches, &clues, &pool, option, base.is_some());
+    let tries = candidates(&patches, &clues, &pool, option);
 
     let work = store.dir("work")?;
     let mut applied = false;
@@ -112,9 +108,6 @@ pub fn make(
     if applied {
         bail!("The patched game didn't match the version RetroAchievements accepts, so it was thrown away");
     }
-    if base.is_some() {
-        bail!("This patch doesn't fit the game you chose");
-    }
     match needed(&patches, &clues, lists, system.id) {
         Some(name) => bail!("This patch needs “{name}”, which isn't in your ROM folders"),
         None => bail!("None of your {} games fit this patch", system.name),
@@ -162,7 +155,6 @@ fn candidates<'a>(
     clues: &Clues,
     pool: &[&'a Rom],
     option: &PatchOption,
-    chosen: bool,
 ) -> Vec<(usize, &'a Rom, Variant)> {
     let wanted = key(&tidy(&option.game_title));
     let base_title = crate::names::subset(&option.game_title).map(|(b, _)| key(b));
@@ -179,7 +171,6 @@ fn candidates<'a>(
                     Some(crc) if crc == print.crc => 0,
                     Some(_) => continue,
                     None if clues.crcs.contains(&print.crc) || clues.md5s.contains(&print.md5) => 1,
-                    None if chosen => 2,
                     None if clues.text.contains(&rom.stem().to_lowercase()) => 3,
                     None if rom_key == wanted || base_title.as_ref() == Some(&rom_key) => 4,
                     None if name.len() >= 4

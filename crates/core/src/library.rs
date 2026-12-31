@@ -412,13 +412,14 @@ impl Lists {
     }
 
     /// Hacks and other fan-made versions have entries of their own, so they are found by title.
-    pub fn search_hacks(&self, text: &str) -> Vec<Hack> {
+    pub fn search_hacks(&self, text: &str, only: Option<&str>) -> Vec<Hack> {
         let words: Vec<String> = text.to_lowercase().split_whitespace().map(Into::into).collect();
-        if words.is_empty() {
+        if words.is_empty() && only.is_none() {
             return vec![];
         }
         let mut out = Vec::new();
-        for system in systems::SYSTEMS.iter().filter(|s| s.patchable) {
+        let wanted = |s: &&System| s.patchable && only.is_none_or(|o| o == s.id);
+        for system in systems::SYSTEMS.iter().filter(wanted) {
             let Some(ra) = self.ra.get(system.id) else { continue };
             for g in &ra.games {
                 let title = g.title.to_lowercase();
@@ -438,7 +439,6 @@ impl Lists {
             }
         }
         out.sort_by_cached_key(|h| h.title.to_lowercase());
-        out.truncate(60);
         out
     }
 }

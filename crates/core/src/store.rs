@@ -21,6 +21,25 @@ pub struct Settings {
     pub card_folder: String,
     /// Folder names the user changed, by system id.
     pub system_folders: BTreeMap<String, String>,
+    pub handhelds: Vec<Handheld>,
+    pub setup_done: bool,
+}
+
+/// A card or folder the user gave a name.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct Handheld {
+    pub name: String,
+    pub path: PathBuf,
+    /// Tells two cards apart when Windows gives them the same letter.
+    #[serde(default)]
+    pub volume: Option<Volume>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Volume {
+    pub mount: PathBuf,
+    pub label: String,
+    pub total: u64,
 }
 
 impl Default for Settings {
@@ -30,6 +49,8 @@ impl Default for Settings {
             output_folder: PathBuf::new(),
             card_folder: "Roms".into(),
             system_folders: BTreeMap::new(),
+            handhelds: vec![],
+            setup_done: false,
         }
     }
 }

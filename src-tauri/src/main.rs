@@ -6,7 +6,7 @@ use companion_core::card::{self, Drive, Item, Plan, Report};
 use companion_core::library::{made_id, Game, Hack, Lists, PatchOption};
 use companion_core::net::Net;
 use companion_core::scan::{self, Rom};
-use companion_core::store::{Made, Settings, Store};
+use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
 use companion_core::{maker, Job};
 use serde::Serialize;
@@ -251,13 +251,34 @@ async fn patches(app: State<'_, Arc<App>>, system: String, game_id: u32) -> Repl
 }
 
 #[tauri::command]
-async fn search_hacks(app: State<'_, Arc<App>>, text: String) -> Reply<Vec<Hack>> {
-    work(&app, move |app| Ok(app.data().lists.search_hacks(&text))).await
+async fn search_hacks(app: State<'_, Arc<App>>, text: String, system: Option<String>) -> Reply<Vec<Hack>> {
+    work(&app, move |app| Ok(app.data().lists.search_hacks(&text, system.as_deref()))).await
 }
 
 #[tauri::command]
 async fn drives(app: State<'_, Arc<App>>) -> Reply<Vec<Drive>> {
     work(&app, |_| Ok(card::drives())).await
+}
+
+/// Saves a card or folder as a named handheld.
+#[tauri::command]
+async fn add_handheld(app: State<'_, Arc<App>>, name: String, path: PathBuf) -> Reply<Settings> {
+    work(&app, move |app| {
+        anyhow::ensure!(path.is_dir(), "That card or folder isn't available any more");
+        let mut settings = app.data().settings;
+        settings.handhelds.retain(|h| h.name != name);
+        settings.handhelds.push(Handheld { name, volume: card::volume_of(&path), path });
+        app.store.save("settings", &settings)?;
+        app.data.lock().unwrap().settings = settings.clone();
+        Ok(settings)
+    })
+    .await
+}
+
+/// Where each handheld's card is, in the order they are saved.
+#[tauri::command]
+async fn connected(app: State<'_, Arc<App>>) -> Reply<Vec<Option<PathBuf>>> {
+    work(&app, |app| Ok(card::locate(&app.data().settings.handhelds))).await
 }
 
 #[tauri::command]
@@ -275,7 +296,6 @@ async fn send(
     app: State<'_, Arc<App>>,
     ids: Vec<String>,
     patch: Option<PatchOption>,
-    base: Option<String>,
     card: PathBuf,
     replace: bool,
 ) -> Reply<Sent> {
@@ -290,7 +310,6 @@ async fn send(
                 job.progress(0, 1);
                 maker::make(
                     &option,
-                    base.as_deref(),
                     &d.roms,
                     &d.lists,
                     &d.settings.output_folder,
@@ -377,6 +396,8 @@ fn main() {
             patches,
             search_hacks,
             drives,
+            add_handheld,
+            connected,
             preview,
             send,
             stop

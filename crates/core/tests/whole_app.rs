@@ -320,10 +320,10 @@ fn scan_patch_and_copy() {
     let make = |system: &str, game: u32, name: &str| {
         let options = lists.patches(system, game, &w.net, &w.store, "good", &[]).unwrap();
         let o = options.iter().find(|o| o.name.starts_with(name)).unwrap().clone();
-        let made = maker::make(&o, None, &roms, &lists, &out, &w.net, &w.store, &job(&NO));
+        let made = maker::make(&o, &roms, &lists, &out, &w.net, &w.store, &job(&NO));
         (o, made)
     };
-    let hack = &lists.search_hacks("remix quest")[0];
+    let hack = &lists.search_hacks("remix quest", None)[0];
     let (o, hack) = make("nes", hack.game_id, "Test Quest - Remix");
     let hack = hack.unwrap();
     assert_eq!(o.kind, PatchKind::Hack);

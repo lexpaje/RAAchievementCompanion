@@ -2,7 +2,7 @@
 
 use crate::names::safe_file_name;
 use crate::scan::parts_of;
-use crate::store::Settings;
+use crate::store::{Handheld, Settings, Volume};
 use crate::Job;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
@@ -40,6 +40,52 @@ pub fn drives() -> Vec<Drive> {
 
 fn disks() -> Vec<sysinfo::Disk> {
     sysinfo::Disks::new_with_refreshed_list().map_or_else(|_| vec![], Into::into)
+}
+
+fn volumes() -> Vec<Volume> {
+    disks()
+        .iter()
+        .map(|d| Volume {
+            mount: d.mount_point().to_path_buf(),
+            label: d.name().to_string_lossy().into_owned(),
+            total: d.total_space(),
+        })
+        .collect()
+}
+
+/// The volume a path is on, to recognise the same card later.
+pub fn volume_of(path: &Path) -> Option<Volume> {
+    volume_in(&volumes(), path)
+}
+
+fn volume_in(volumes: &[Volume], path: &Path) -> Option<Volume> {
+    volumes
+        .iter()
+        .filter(|v| path.starts_with(&v.mount))
+        .max_by_key(|v| v.mount.as_os_str().len())
+        .cloned()
+}
+
+/// Where each handheld's card is now, or None while it isn't connected.
+pub fn locate(handhelds: &[Handheld]) -> Vec<Option<PathBuf>> {
+    let volumes = volumes();
+    handhelds
+        .iter()
+        .map(|h| find_card(h, &volumes).filter(|p| p.is_dir()))
+        .collect()
+}
+
+fn find_card(handheld: &Handheld, volumes: &[Volume]) -> Option<PathBuf> {
+    let Some(known) = &handheld.volume else {
+        return Some(handheld.path.clone());
+    };
+    let same = |v: &Volume| v.label == known.label && v.total == known.total;
+    if volume_in(volumes, &handheld.path).is_some_and(|v| same(&v)) {
+        return Some(handheld.path.clone());
+    }
+    // The same card under another letter.
+    let inside = handheld.path.strip_prefix(&known.mount).ok()?;
+    volumes.iter().find(|v| same(v)).map(|v| v.mount.join(inside))
 }
 
 /// One game to copy.
@@ -308,5 +354,32 @@ fn checksum(path: &Path) -> Result<u32> {
             return Ok(crc.finalize());
         }
         crc.update(&buffer[..n]);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn cards_are_told_apart_and_followed() {
+        let volume = |mount: &str, label: &str, total| Volume {
+            mount: mount.into(),
+            label: label.into(),
+            total,
+        };
+        let six = Handheld {
+            name: "Pocket 6".into(),
+            path: "/e/games".into(),
+            volume: Some(volume("/e", "RP6", 100)),
+        };
+        let at = |v: &[Volume]| find_card(&six, v);
+        assert_eq!(at(&[volume("/e", "RP6", 100)]), Some("/e/games".into()));
+        assert_eq!(at(&[volume("/e", "DUO", 200)]), None, "the other card in the same slot");
+        assert_eq!(
+            at(&[volume("/e", "DUO", 200), volume("/f", "RP6", 100)]),
+            Some("/f/games".into())
+        );
+        assert_eq!(at(&[]), None);
     }
 }
