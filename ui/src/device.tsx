@@ -24,15 +24,29 @@ export const swapped = () => localStorage.getItem(SWAP) !== null;
 export const swapButtons = () => (swapped() ? localStorage.removeItem(SWAP) : localStorage.setItem(SWAP, "yes"));
 
 export function startDevice() {
+  const { classList } = document.documentElement;
+  // The focus shows only to people who use keys or buttons.
+  addEventListener("keydown", (e) => (e.key === "Tab" || e.key.startsWith("Arrow")) && classList.add("pad"), true);
+  addEventListener("pointerdown", () => classList.remove("pad"), true);
   if (!device) return;
-  document.documentElement.classList.add("device");
+  if (!hasGap()) classList.add("nogap");
   fit();
   addEventListener("orientationchange", fit);
   window.__pad = (button) => {
-    document.documentElement.classList.add("pad");
+    classList.add("pad");
     return press(button);
   };
-  addEventListener("pointerdown", () => document.documentElement.classList.remove("pad"));
+}
+
+/** Handhelds with an old Android have a browser part that ignores gaps between boxes in a line. */
+function hasGap(): boolean {
+  const line = document.createElement("div");
+  line.style.cssText = "display:flex;flex-direction:column;row-gap:1px;position:absolute";
+  line.append(document.createElement("i"), document.createElement("i"));
+  document.body.append(line);
+  const works = line.scrollHeight === 1;
+  line.remove();
+  return works;
 }
 
 /** Handhelds report very different densities. Lay out for about 480 to 720 rows, so text stays
@@ -46,7 +60,8 @@ function fit() {
 }
 
 /** The part of the page that buttons can reach: the newest open dialog, or everything. */
-const top = (): ParentNode => [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].at(-1) ?? document;
+const dialog = () => [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].pop();
+const top = (): ParentNode => dialog() ?? document;
 const reachable = () =>
   [...top().querySelectorAll<HTMLElement>("button, input, select, summary")].filter(
     (e) => e.offsetParent && !e.matches(":disabled, .cap, nav *"),
@@ -57,11 +72,10 @@ const place = (e: HTMLElement) => (e.closest("label") ?? e).getBoundingClientRec
 function press(button: Button): boolean {
   if (swapped()) button = button === "a" ? "b" : button === "b" ? "a" : button;
   const now = document.activeElement as HTMLElement | null;
-  const dialog = document.querySelector("dialog[open]");
   switch (button) {
     case "a":
       if (!now || now === document.body) return start();
-      if (now instanceof HTMLSelectElement) now.showPicker();
+      if (now instanceof HTMLSelectElement) now.showPicker ? now.showPicker() : next(now);
       else now.click();
       // A version is chosen, so go on to the button that uses it.
       if (now.matches("[type=radio]"))
@@ -72,20 +86,17 @@ function press(button: Button): boolean {
       return back();
     case "l1":
     case "r1":
-      return !dialog && turn(button === "l1" ? -1 : 1);
+      return !dialog() && turn(button === "l1" ? -1 : 1);
     case "x": {
       const search = document.querySelector<HTMLElement>(".search input");
-      if (dialog || !search?.offsetParent) return false;
+      if (dialog() || !search?.offsetParent) return false;
       search.focus();
       return true;
     }
     case "y": {
       const systems = document.querySelector<HTMLSelectElement>("select[aria-label=System]");
-      if (dialog || !systems?.offsetParent) return false;
-      const next = systems.options[(systems.selectedIndex + 1) % systems.options.length].value;
-      // React listens for the browser's own setter.
-      Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(systems, next);
-      systems.dispatchEvent(new Event("change", { bubbles: true }));
+      if (dialog() || !systems?.offsetParent) return false;
+      next(systems);
       return true;
     }
     default:
@@ -93,15 +104,22 @@ function press(button: Button): boolean {
   }
 }
 
+/** Picks the next option in a list. React listens for the browser's own setter. */
+function next(select: HTMLSelectElement) {
+  const { value } = select.options[(select.selectedIndex + 1) % select.options.length];
+  Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, "value")!.set!.call(select, value);
+  select.dispatchEvent(new Event("change", { bubbles: true }));
+}
+
 function start(): boolean {
   const items = reachable();
-  const first = items.find((e) => e.matches(".row.on button, .version:has(:checked) input")) ?? items[0];
+  const first = items.find((e) => e.matches(".row.on button, [type=radio]:checked")) ?? items[0];
   first?.focus();
   return !!first;
 }
 
 function back(): boolean {
-  const open = [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].at(-1);
+  const open = dialog();
   if (open) {
     if (open.dispatchEvent(new Event("cancel", { cancelable: true }))) open.close();
     return true;

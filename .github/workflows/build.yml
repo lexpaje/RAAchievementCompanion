@@ -52,6 +52,21 @@ jobs:
           Start-Process "$folder\uninstall.exe" /S -Wait
           Start-Sleep 5
           if (Test-Path $exe.FullName) { throw "The app is still there after uninstalling" }
+      - name: Pack the version that needs no installing, and open it
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          New-Item -ItemType Directory portable/RAAchievementCompanion, tried | Out-Null
+          Copy-Item target/release/raachievementcompanion.exe portable/RAAchievementCompanion/RAAchievementCompanion.exe
+          $version = (Get-ChildItem target/release/bundle/nsis/*-setup.exe).Name.Split("_")[1]
+          Compress-Archive portable/RAAchievementCompanion "RAAchievementCompanion_${version}_windows.zip"
+          Expand-Archive "RAAchievementCompanion_${version}_windows.zip" tried
+          $app = Start-Process "$PWD/tried/RAAchievementCompanion/RAAchievementCompanion.exe" -PassThru
+          Start-Sleep 15
+          $app.Refresh()
+          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
+          if ($app.MainWindowTitle -ne "RAAchievementCompanion") { throw "No window opened" }
+          Stop-Process $app
       - uses: actions/upload-artifact@v7
         with:
           name: windows-window
@@ -60,6 +75,12 @@ jobs:
         with:
           name: windows-installer
           path: target/release/bundle/nsis/*-setup.exe
+          if-no-files-found: error
+      # GitHub zips this itself, so give it the folder.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: windows-no-install
+          path: portable
           if-no-files-found: error
 
   android:

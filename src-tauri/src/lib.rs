@@ -380,7 +380,13 @@ async fn preview(
 async fn patch_here(window: AppHandle, app: State<'_, Arc<App>>, patch: PatchOption) -> Reply<Vec<Game>> {
     work(&app, move |app| {
         let _guard = begin(&app.send)?;
-        app.make(&window, &patch, None)?;
+        // Before Android 11, apps can't write to a card.
+        app.make(&window, &patch, None).map_err(|e| match e.downcast_ref::<std::io::Error>() {
+            Some(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
+                anyhow::anyhow!("Android doesn't let apps save here. Copy the game to the handheld's own storage and try again")
+            }
+            _ => e,
+        })?;
         Ok(app.games())
     })
     .await

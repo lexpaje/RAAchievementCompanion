@@ -71,7 +71,7 @@ export function Emulators({ system, on, title, onClose }: { system: string; on: 
         <h2>Play {title} with</h2>
         <fieldset className="choices">
           {choices.map((c) => (
-            <label key={c.id} className="choice">
+            <label key={c.id} className={c === chosen ? "choice on" : "choice"}>
               <input className="sr" type="radio" name="emulator" checked={c === chosen} onChange={() => setId(c.id)} />
               <Arrow />
               <span className="grow">{c.label}</span>

@@ -38,7 +38,7 @@ export function AddHandheld(props: {
         <fieldset className="choices">
           <legend className="sr">System</legend>
           {kinds.map((k) => (
-            <label key={k.id} className="choice">
+            <label key={k.id} className={kind === k.id ? "choice on" : "choice"}>
               <input className="sr" type="radio" name="kind" checked={kind === k.id} onChange={() => setKind(k.id)} />
               <Arrow />
               <b className="grow">{k.name}</b>
@@ -113,7 +113,7 @@ function Card(props: { kind: string; onAdded: (settings: Settings, name: string)
       <fieldset className="choices">
         <legend className="sr">SD card</legend>
         {drives.map((d) => (
-          <label className="choice" key={d.path}>
+          <label className={path === d.path ? "choice on" : "choice"} key={d.path}>
             <input className="sr" type="radio" name="card" checked={path === d.path} onChange={() => setPath(d.path)} />
             <Arrow />
             <b className="grow">{d.name || "SD card"}</b>
@@ -123,7 +123,7 @@ function Card(props: { kind: string; onAdded: (settings: Settings, name: string)
           </label>
         ))}
         {folder && (
-          <label className="choice">
+          <label className="choice on">
             <input className="sr" type="radio" name="card" checked readOnly />
             <Arrow />
             <b className="grow">Folder</b>

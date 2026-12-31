@@ -188,7 +188,7 @@ for (const [size, w, h] of [["desktop", 1280, 800], ["handheld", 960, 540]]) {
 }
 
 // The app on a handheld, used with its buttons only. Sizes are what Android reports, with the density.
-for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-small", 427, 320, 1.5], ["android-square", 411, 411, 1.75]]) {
+for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-small", 427, 320, 1.5], ["android-square", 411, 411, 1.75], ["android-old", 427, 320, 1.5]]) {
   const context = async (first) => {
     const c = await browser.newContext({ viewport: { width: w, height: h }, screen: { width: w, height: h }, deviceScaleFactor: density, isMobile: true, hasTouch: true });
     const page = await c.newPage();
@@ -197,6 +197,8 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
     await page.route("**/Badge/*", (r) => r.fulfill({ body: badge, contentType: "image/png" }));
     await page.addInitScript(fakeBackend, { data, first, here: true });
     await page.goto("http://localhost:5173");
+    // An old browser part, without gaps between boxes in a line.
+    if (size === "android-old") await page.evaluate(() => (document.documentElement.classList.add("nogap"), document.head.append(Object.assign(document.createElement("style"), { textContent: "* { column-gap: 0 !important; row-gap: 0 !important }" }))));
     await page.waitForTimeout(500);
     const shot = async (name) => {
       await page.screenshot({ path: `${out}/${size}-${name}.png` });

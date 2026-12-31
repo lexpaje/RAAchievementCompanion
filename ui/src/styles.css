@@ -66,7 +66,8 @@ button {
 button:disabled {
   cursor: default;
 }
-:is(:focus-visible, .pad *:focus) {
+.pad *:focus,
+input:focus {
   outline: 4px solid var(--gold);
   outline-offset: 4px;
 }
@@ -78,7 +79,7 @@ button:disabled {
   background: var(--gold);
   box-shadow: -4px 0 var(--gold), 4px 0 var(--gold), 0 -4px var(--gold), 0 4px var(--red), inset 0 -4px var(--red);
 }
-.main:is(:focus-visible, .pad *:focus) {
+.pad .main:focus {
   outline-color: var(--cream);
 }
 .main > span {
@@ -94,7 +95,7 @@ button:disabled {
   outline: 4px dotted var(--cream);
 }
 select,
-input:not([type="radio"], [type="checkbox"]) {
+input:not([type="radio"]):not([type="checkbox"]) {
   min-width: 0;
   min-height: 40px;
   padding: 0 12px;
@@ -318,13 +319,13 @@ main {
   left: 0;
   top: 11px;
 }
-.search input:not([type="radio"], [type="checkbox"]) {
+.search input:not([type="radio"]):not([type="checkbox"]) {
   width: 100%;
   padding: 0 0 0 30px;
   border: 0;
   border-bottom: 4px solid var(--cream);
 }
-.search input:is(:focus-visible, .pad *:focus) {
+.search input:focus {
   outline: 0;
   border-color: var(--gold) !important;
 }
@@ -374,7 +375,7 @@ main {
   gap: 16px;
   text-align: start;
 }
-.row > button:is(:focus-visible, .pad *:focus) {
+.pad .row > button:focus {
   outline-offset: -4px;
 }
 .row .arrow {
@@ -390,7 +391,7 @@ main {
 .row.on .arrow {
   visibility: visible;
 }
-.row.on > button:is(:focus-visible, .pad *:focus) {
+.pad .row.on > button:focus {
   outline: none;
 }
 .row .from {
@@ -562,7 +563,7 @@ legend {
 .version:hover {
   color: var(--gold);
 }
-.version:has(:is(:focus-visible, .pad *:focus)) {
+.pad .version:focus-within {
   outline: 4px solid var(--gold);
   outline-offset: 0;
 }
@@ -585,7 +586,7 @@ legend {
   opacity: 0;
   cursor: pointer;
 }
-.change:has(:is(:focus-visible, .pad *:focus)) {
+.pad .change:focus-within {
   outline: 4px solid var(--gold);
   outline-offset: 4px;
 }
@@ -620,13 +621,15 @@ dialog,
 dialog {
   outline: 12px solid var(--ink);
   outline-offset: 4px;
-  width: min(592px, calc(100vw - 40px));
+  width: calc(100vw - 40px);
+  max-width: 592px;
   max-height: calc(100vh - 40px);
   overflow-y: auto;
   scrollbar-color: var(--cream) var(--ink);
 }
 dialog.wide-box {
-  width: min(660px, calc(100vw - 40px));
+  width: calc(100vw - 40px);
+  max-width: 660px;
 }
 dialog::backdrop {
   background: none;
@@ -684,7 +687,8 @@ footer.start {
   padding: 24px 32px 40px;
   background: var(--red);
 }
-.cart.huge :is(.tile, .tile > *) {
+.cart.huge .tile,
+.cart.huge .tile > * {
   width: 96px;
   height: 96px;
 }
@@ -758,15 +762,16 @@ dialog .choice {
 .setting .arrow {
   visibility: hidden;
 }
-.choice:has(:checked) {
+.choice.on {
   background: var(--red);
 }
-.choice:has(:checked) .arrow,
+.choice.on .arrow,
 .choice:hover .arrow,
-.setting:is(:hover, :is(:focus-visible, .pad *:focus)) .arrow {
+.setting:hover .arrow,
+.pad .setting:focus .arrow {
   visibility: visible;
 }
-.choice:has(:is(:focus-visible, .pad *:focus)) {
+.pad .choice:focus-within {
   outline: 4px solid var(--gold);
   outline-offset: -4px;
 }
@@ -782,7 +787,8 @@ dialog .choice {
 .setting u {
   text-underline-offset: 4px;
 }
-.setting:is(:hover, :is(:focus-visible, .pad *:focus)) {
+.setting:hover,
+.pad .setting:focus {
   background: var(--red);
   outline: 0;
 }
@@ -824,7 +830,8 @@ dialog .choice {
   padding: 0 20px;
 }
 .add.narrow > h1 {
-  padding-inline: 0;
+  padding-left: 0;
+  padding-right: 0;
 }
 .two {
   display: grid;
@@ -925,7 +932,7 @@ pre {
   background: var(--cream);
 }
 .badges .on,
-.badges button:is(:focus-visible, .pad *:focus) {
+.pad .badges button:focus {
   outline: 4px solid var(--gold);
   outline-offset: 2px;
 }
@@ -958,7 +965,8 @@ pre {
 }
 .intro .frame {
   flex: none;
-  width: min(724px, calc(100vw - 40px));
+  width: calc(100vw - 40px);
+  max-width: 724px;
   min-height: 280px;
   margin: 36px auto;
 }
@@ -1062,7 +1070,8 @@ nav .cap {
     margin: 8px auto;
   }
   .browse > header {
-    padding-block: 8px;
+    padding-top: 8px;
+    padding-bottom: 8px;
   }
 }
 
@@ -1096,7 +1105,8 @@ nav .cap {
     width: 220px;
   }
   .shelf {
-    padding-inline: 24px;
+    padding-left: 24px;
+    padding-right: 24px;
   }
   .browse > header {
     padding-left: 24px;
@@ -1113,7 +1123,7 @@ nav .cap {
   nav {
     justify-content: space-between;
   }
-  nav button:not([aria-current], .cap) {
+  nav button:not([aria-current]):not(.cap) {
     display: none;
   }
   .setting b {
@@ -1143,4 +1153,15 @@ nav .cap {
   .where {
     display: none;
   }
+}
+
+/* Old handhelds: what the margins made from gaps (vite.config.ts) leave out */
+.nogap .browse > header > .search + select {
+  margin-left: auto;
+}
+.nogap nav .arrow {
+  margin-right: 10px;
+}
+.nogap .hints .cap {
+  margin-right: 8px;
 }
