@@ -1408,13 +1408,12 @@ nav > button.on::after {
 }
 .wide.flow .tree {
   display: flex;
-  gap: 40px;
 }
 .wide.flow .tree > div {
   flex: none;
 }
 .wide.flow .tree .kid {
-  margin-left: 0;
+  margin-left: 40px;
 }
 .wide.flow .tree .kid::before {
   left: -32px;

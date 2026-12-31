@@ -5,7 +5,9 @@ name: Build
 on:
   push:
     branches: ["main", "feature/**", "claude/**"]
+  # Other pull requests come from branches that are built above already.
   pull_request:
+    branches: ["main"]
 
 permissions:
   contents: read
