@@ -1,0 +1,20 @@
+[package]
+name = "raac-trial"
+version.workspace = true
+edition.workspace = true
+publish = false
+
+[lib]
+name = "raac_trial_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dependencies]
+anyhow = "1"
+companion-core = { path = "../../crates/core" }
+serde = { version = "1", features = ["derive"] }
+tempfile = "3"
+tauri = { version = "2", features = [] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }

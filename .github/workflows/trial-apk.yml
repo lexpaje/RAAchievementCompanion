@@ -1,0 +1,75 @@
+name: Trial APK
+on:
+  push:
+    branches: [claude/project-thread-0thskv]
+    paths: [trial/**, crates/**, Cargo.lock, .github/workflows/trial-apk.yml]
+permissions:
+  contents: read
+concurrency:
+  group: trial-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 21 }
+      - name: Rust targets
+        run: |
+          rustup toolchain install stable --profile minimal
+          rustup default stable
+          rustup target add aarch64-linux-android x86_64-linux-android
+      - name: Android SDK
+        run: |
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-37" "ndk;27.2.12479018" || \
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --list | grep -E "platforms;android-3|ndk;"
+          echo "NDK_HOME=$ANDROID_HOME/ndk/27.2.12479018" >> "$GITHUB_ENV"
+      - name: Build
+        working-directory: trial
+        run: |
+          npm ci
+          npx tauri android init --ci --skip-targets-install
+          android/setup.sh
+          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target x86_64
+          mkdir -p /tmp/apk
+          find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp -v {} /tmp/apk/ \;
+      - uses: actions/upload-artifact@v4
+        with: { name: unsigned-apk, path: /tmp/apk, if-no-files-found: error }
+
+  emulator:
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { name: unsigned-apk, path: apk }
+      - name: Emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+          bin="$ANDROID_HOME/cmdline-tools/latest/bin"
+          image="system-images;android-36;google_apis;x86_64"
+          yes | "$bin/sdkmanager" --licenses > /dev/null || true
+          "$bin/sdkmanager" emulator platform-tools "$image" > /dev/null
+          echo no | "$bin/avdmanager" create avd -n trial -k "$image" -d pixel_5
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+          nohup "$ANDROID_HOME/emulator/emulator" -avd trial -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
+      - name: Try the app
+        run: |
+          # A key made for this run only; the APK for the handhelds is signed elsewhere.
+          keytool -genkeypair -keystore /tmp/k.jks -storepass android -alias k -dname CN=emulator -keyalg RSA -validity 2
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$tools/apksigner" sign --ks /tmp/k.jks --ks-pass pass:android --out /tmp/trial.apk apk/*x86_64*.apk
+          timeout 900 trial/android/try-on-emulator.sh /tmp/trial.apk /tmp/seen
+      - if: always()
+        run: cp /tmp/emulator.log /tmp/seen/ || true
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with: { name: emulator, path: /tmp/seen }
