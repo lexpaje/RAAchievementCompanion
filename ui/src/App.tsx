@@ -40,7 +40,7 @@ export function App() {
   const emus = useEmulators();
 
   const change = useCallback((part: Partial<Snapshot>) => setState((s) => s && { ...s, ...part }), []);
-  const readOffers = () => api.offers().then(setOffers, () => {});
+  const readOffers = () => api.offers().then((o) => setOffers(o?.length ? o : null), () => {}); // none at all means that it couldn't look;
 
   // The app keeps this for a while, so asking each time the window comes back is cheap.
   const hasKey = !!state?.has_key;

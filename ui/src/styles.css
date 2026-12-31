@@ -2888,13 +2888,6 @@ dialog h1 {
     gap: 10px;
     font-size: 14px;
   }
-  .nar.it .wall:not(.few) {
-    gap: 16px;
-  }
-  .nar.it .wall:not(.few) .bd {
-    width: 80px;
-    height: 80px;
-  }
   .nar .chips .word {
     display: none;
   }
@@ -3041,4 +3034,18 @@ nav > .k {
 }
 .two .tr:last-child {
   justify-content: flex-end;
+}
+.two .tr > span {
+  flex: none;
+  min-width: 0;
+}
+.nar.it .wall:not(.few) {
+  gap: 16px;
+}
+.nar.it .wall:not(.few) .bd {
+  width: 80px;
+  height: 80px;
+}
+.bdx {
+  margin-top: 16px;
 }
