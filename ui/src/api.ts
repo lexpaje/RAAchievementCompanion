@@ -75,7 +75,6 @@ export interface Preset {
 
 export interface Settings {
   rom_folders: string[];
-  output_folder: string;
   handhelds: Handheld[];
   account: { name: string; ulid: string } | null;
   setup_done: boolean;

@@ -372,7 +372,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
           </span>
         </div>
         {where}
-        <Go onClick={() => start(pick)}>{sends && hand ? "Patch a copy and send" : "Patch a copy"}</Go>
+        <Go onClick={() => start(pick)}>{sends && hand && card ? "Patch a copy and send" : "Patch a copy"}</Go>
       </>
     ) : (
       <>

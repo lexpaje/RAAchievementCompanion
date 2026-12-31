@@ -6,11 +6,11 @@ use anyhow::{Context, Result};
 use serde::{Deserialize, Serialize};
 use std::borrow::Cow;
 use std::fs::File;
-use std::io::Read;
+use std::io::{Cursor, Read, Write};
 use std::path::Path;
 
 /// Bigger than any cartridge or DS game.
-const MAX_ROM: u64 = 1 << 30;
+pub const MAX_ROM: u64 = 1 << 30;
 
 pub fn ext_of(name: &str) -> String {
     Path::new(name)
@@ -90,6 +90,14 @@ pub fn read_rom(path: &Path, inner: Option<&str>) -> Result<Vec<u8>> {
         Ok(())
     })?;
     found.context("the ROM is no longer in the archive")
+}
+
+/// A zip with one file in it.
+pub fn zip_one(name: &str, data: &[u8]) -> Result<Vec<u8>> {
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    zip.start_file(name, zip::write::SimpleFileOptions::default())?;
+    zip.write_all(data)?;
+    Ok(zip.finish()?.into_inner())
 }
 
 /// Calls `visit` for every ROM of the system in the archive.

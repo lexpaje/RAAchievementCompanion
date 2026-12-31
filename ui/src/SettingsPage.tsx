@@ -1,4 +1,3 @@
-import { open } from "@tauri-apps/plugin-dialog";
 import { useState, type ReactNode } from "react";
 import { About } from "./About";
 import { AddHandheld } from "./AddHandheld";
@@ -181,20 +180,7 @@ function One({ id }: { id: Setting }) {
             </Line>
           )}
           <h2>Patched copies are kept in</h2>
-          <Kv k={device ? "The same folder as the original" : settings.output_folder}>
-            {!device && (
-              <button
-                className="lk"
-                aria-label="Change where patched copies are kept"
-                onClick={async () => {
-                  const path = await open({ directory: true, title: "Choose where to keep patched copies" });
-                  if (path) keep({ ...settings, output_folder: path });
-                }}
-              >
-                Change
-              </button>
-            )}
-          </Kv>
+          <Kv k="The same folder as the original" />
           <h2>Lists</h2>
           <Kv k="Achievements, kept 30 days. Patches, kept a week.">
             <button className="lk" disabled={app.scanning} onClick={() => scan(true)}>

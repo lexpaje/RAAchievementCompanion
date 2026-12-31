@@ -30,7 +30,7 @@ const games = Array.from({ length: 712 }, (_, i) => {
   };
 }).sort((a, b) => a.title.localeCompare(b.title));
 const settings = {
-  rom_folders: ["D:\\Games"], output_folder: "C:\\Users\\you\\Documents\\Patched games",
+  rom_folders: ["D:\\Games"],
   handhelds: [{ name: "Handheld A", path: "F:\\", layout: { preset: "android", root: null, folders: {} } }, { name: "Handheld B", path: "G:\\", layout: { preset: "onion", root: null, folders: {} } }], account: { name: "player", ulid: "" }, setup_done: true,
 };
 const offers = [];
@@ -47,7 +47,7 @@ for (let i = 0; i < 900; i++) offers.push({ ...offers[4], original: null, from: 
 // Copies made before, two of them from one game.
 const copy = (o) => {
   const from = games.find((g) => g.game_id === o.original);
-  return { ...from, id: `made-${o.file}`, title: o.title, tags: "", game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: `${o.title} v1.2 (by Someone)`, file: `${o.title}.zip` };
+  return { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: `${o.title} v1.2 (by Someone)`, file: `${o.title}.zip` };
 };
 games.push(...offers.filter((o) => o.original === can[8].game_id || o.name === "Remix 3" && o.original || o.name === "Remix 4" && o.original).map(copy));
 const data = {
@@ -115,7 +115,7 @@ function fakeBackend({ data, first, here }) {
   };
   const make = (o) => {
     const from = data.games.find((g) => g.game_id === o.original);
-    data.games = [...data.games, { ...from, id: `made-${o.file}`, title: o.title, tags: "", game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: o.title }];
+    data.games = [...data.games, { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: o.title }];
     return `made-${o.file}`;
   };
   window.__TAURI_INTERNALS__ = {
