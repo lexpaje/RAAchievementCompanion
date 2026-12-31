@@ -67,12 +67,12 @@ export function SettingsPage(props: {
         <h2>RetroAchievements</h2>
         {state.has_key ? (
           <div className="line">
-            <span className="grow">Connected</span>
+            <span className="grow">Connected as {settings.account?.name}</span>
             <button
               className="link"
               onClick={() =>
-                api.setKey("").then(
-                  () => props.onChange({ ...state, has_key: false }),
+                api.disconnect().then(
+                  (s) => props.onChange({ ...state, settings: s, has_key: false }),
                   (e) => setProblem(String(e)),
                 )
               }
@@ -82,8 +82,8 @@ export function SettingsPage(props: {
           </div>
         ) : (
           <KeyForm
-            onSaved={() => {
-              props.onChange({ ...state, has_key: true });
+            onSaved={(s) => {
+              props.onChange({ ...state, settings: s, has_key: true });
               props.onScan();
             }}
           />

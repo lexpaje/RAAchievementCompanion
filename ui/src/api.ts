@@ -58,6 +58,7 @@ export interface Settings {
   card_folder: string;
   system_folders: Record<string, string>;
   handhelds: Handheld[];
+  account: { name: string; ulid: string } | null;
   setup_done: boolean;
 }
 
@@ -112,7 +113,8 @@ export interface Progress {
 
 export const api = {
   start: () => invoke<Snapshot>("start"),
-  setKey: (key: string) => invoke<void>("set_key", { key }),
+  connect: (name: string, key: string) => invoke<Settings>("connect", { name, key }),
+  disconnect: () => invoke<Settings>("disconnect"),
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   scan: (fresh: boolean) => invoke<Snapshot>("scan_games", { fresh }),
   checkPatches: () => invoke<Game[]>("check_patches"),

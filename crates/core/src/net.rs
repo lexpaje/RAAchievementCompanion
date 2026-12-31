@@ -37,6 +37,51 @@ pub struct RaHash {
     pub patch_url: Option<String>,
 }
 
+/// The player's own account.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Account {
+    pub name: String,
+    /// Stays the same when the player changes their name.
+    pub ulid: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Achievements {
+    pub points: u32,
+    /// Points earned with save states or cheats allowed.
+    pub softcore_points: u32,
+    pub games: Vec<Progress>,
+    /// Newest first.
+    pub recent: Vec<Unlock>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Progress {
+    pub game_id: u32,
+    pub title: String,
+    pub system_name: String,
+    pub earned: u32,
+    pub total: u32,
+    /// Such as "beaten-hardcore" or "mastered".
+    pub award: Option<String>,
+    pub last: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Unlock {
+    pub id: u32,
+    pub title: String,
+    pub description: String,
+    pub points: u32,
+    pub hardcore: bool,
+    pub badge: String,
+    pub game_id: u32,
+    pub game_title: String,
+    pub system_name: String,
+    /// UTC, as "2026-12-31 13:00:00".
+    pub date: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct DatRom {
     pub game: String,
@@ -117,9 +162,65 @@ impl Net {
         }
     }
 
-    pub fn check_key(&self, key: &str) -> Result<()> {
-        self.ra("API_GetConsoleIDs.php", key, &[("a", "1"), ("g", "1")])
-            .map(|_| ())
+    /// Checks the key and the name together, and finds the account's lasting id.
+    pub fn account(&self, key: &str, name: &str) -> Result<Account> {
+        let v = self.ra("API_GetUserProfile.php", key, &[("u", name)])?;
+        match (v["User"].as_str(), v["ULID"].as_str()) {
+            (Some(name), Some(ulid)) => Ok(Account {
+                name: name.into(),
+                ulid: ulid.into(),
+            }),
+            _ => bail!("RetroAchievements has no player called {name}"),
+        }
+    }
+
+    /// The player's points, progress and unlocks of the last 30 days, at most 15 minutes old.
+    pub fn achievements(
+        &self,
+        store: &Store,
+        key: &str,
+        account: &Account,
+        fresh: bool,
+    ) -> Result<Achievements> {
+        let file = format!("player-{}", crate::names::safe_file_name(&account.ulid));
+        if !fresh {
+            if let Some(hit) = store.cached(&file, 900) {
+                return Ok(hit);
+            }
+        }
+        let user = ("u", account.ulid.as_str());
+        let profile = self.ra("API_GetUserProfile.php", key, &[user])?;
+        let mut games = Vec::new();
+        loop {
+            let offset = games.len().to_string();
+            let page = self.ra(
+                "API_GetUserCompletionProgress.php",
+                key,
+                &[user, ("c", "500"), ("o", &offset)],
+            )?;
+            let rows = page["Results"].as_array().map_or(&[][..], Vec::as_slice);
+            games.extend(rows.iter().map(parse_progress));
+            let total = number(&page["Total"]).unwrap_or(0) as usize;
+            if rows.is_empty() || games.len() >= total {
+                break;
+            }
+        }
+        let recent = self.ra("API_GetUserRecentAchievements.php", key, &[user, ("m", "43200")])?;
+        let mut recent: Vec<Unlock> = recent
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(parse_unlock)
+            .collect();
+        recent.sort_by(|a, b| b.date.cmp(&a.date));
+        let all = Achievements {
+            points: number(&profile["TotalPoints"]).unwrap_or(0),
+            softcore_points: number(&profile["TotalSoftcorePoints"]).unwrap_or(0),
+            games: games.into_iter().flatten().collect(),
+            recent,
+        };
+        store.put(&file, &all)?;
+        Ok(all)
     }
 
     /// Every game RetroAchievements lists for a system, with the hashes it accepts.
@@ -296,6 +397,37 @@ fn parse_game(v: &Value) -> Option<RaGame> {
                     .collect()
             })
             .unwrap_or_default(),
+    })
+}
+
+fn text(v: &Value) -> String {
+    v.as_str().unwrap_or_default().to_string()
+}
+
+fn parse_progress(v: &Value) -> Option<Progress> {
+    Some(Progress {
+        game_id: number(&v["GameID"])?,
+        title: text(&v["Title"]),
+        system_name: text(&v["ConsoleName"]),
+        earned: number(&v["NumAwarded"]).unwrap_or(0),
+        total: number(&v["MaxPossible"]).unwrap_or(0),
+        award: v["HighestAwardKind"].as_str().map(Into::into),
+        last: v["MostRecentAwardedDate"].as_str().map(Into::into),
+    })
+}
+
+fn parse_unlock(v: &Value) -> Option<Unlock> {
+    Some(Unlock {
+        id: number(&v["AchievementID"])?,
+        title: text(&v["Title"]),
+        description: text(&v["Description"]),
+        points: number(&v["Points"]).unwrap_or(0),
+        hardcore: number(&v["HardcoreMode"]).unwrap_or(0) == 1,
+        badge: text(&v["BadgeName"]),
+        game_id: number(&v["GameID"])?,
+        game_title: text(&v["GameTitle"]),
+        system_name: text(&v["ConsoleName"]),
+        date: text(&v["Date"]),
     })
 }
 

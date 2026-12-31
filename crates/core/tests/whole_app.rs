@@ -421,8 +421,51 @@ fn a_refused_key_is_explained_and_never_leaked() {
 
     let mut offline = Net::new();
     offline.ra_base = "http://127.0.0.1:1/api".into();
-    let error = format!("{:#}", offline.check_key("secret").unwrap_err());
+    let error = format!("{:#}", offline.account("secret", "x").unwrap_err());
     assert!(!error.contains("secret"), "{error}");
+}
+
+#[test]
+fn progress_is_read_in_pages_and_remembered() {
+    let row = |id: usize| {
+        serde_json::json!({"GameID": id, "Title": "G", "ConsoleName": "NES", "MaxPossible": 10,
+            "NumAwarded": 4, "HighestAwardKind": null, "MostRecentAwardedDate": null})
+    };
+    let page = |ids: std::ops::Range<usize>| {
+        serde_json::json!({"Total": 501, "Results": ids.map(row).collect::<Vec<_>>()}).to_string().into()
+    };
+    let unlock = |id: u32, date: &str| {
+        serde_json::json!({"AchievementID": id, "Title": "T", "Points": 5, "HardcoreMode": 1,
+            "GameID": 1, "Date": date})
+    };
+    let profile = r#"{"User":"Ann","ULID":"01U","TotalPoints":"90","TotalSoftcorePoints":3}"#;
+    let (base, log) = serve(HashMap::from([
+        ("/API_GetUserProfile.php?y=good&u=ann".into(), profile.into()),
+        ("/API_GetUserProfile.php?y=good&u=01U".into(), profile.into()),
+        ("/API_GetUserProfile.php?y=good&u=nobody".into(), b"[]".to_vec()),
+        ("/API_GetUserCompletionProgress.php?y=good&u=01U&c=500&o=0".into(), page(0..500)),
+        ("/API_GetUserCompletionProgress.php?y=good&u=01U&c=500&o=500".into(), page(500..501)),
+        (
+            "/API_GetUserRecentAchievements.php?y=good&u=01U&m=43200".into(),
+            serde_json::json!([unlock(1, "2026-01-01 10:00:00"), unlock(2, "2026-01-02 10:00:00")])
+                .to_string()
+                .into(),
+        ),
+    ]));
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().into()).unwrap();
+    let mut net = Net::new();
+    net.ra_base = base;
+    net.ra_gap = Duration::ZERO;
+    assert!(net.account("good", "nobody").is_err());
+    let account = net.account("good", "ann").unwrap();
+    assert_eq!((account.name.as_str(), account.ulid.as_str()), ("Ann", "01U"));
+    let all = net.achievements(&store, "good", &account, false).unwrap();
+    assert_eq!((all.points, all.softcore_points, all.games.len()), (90, 3, 501));
+    assert_eq!(all.recent.iter().map(|u| u.id).collect::<Vec<_>>(), [2, 1]);
+    let requests = log.lock().unwrap().len();
+    assert_eq!(net.achievements(&store, "good", &account, false).unwrap(), all);
+    assert_eq!(log.lock().unwrap().len(), requests, "remembered");
 }
 
 #[test]

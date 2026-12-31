@@ -50,11 +50,11 @@ export function Setup(props: {
           Connect RetroAchievements {state.has_key && <Check className="good" size={18} aria-label="Done" />}
         </h2>
         {state.has_key ? (
-          <p className="quiet">Connected.</p>
+          <p className="quiet">Connected as {state.settings.account?.name}.</p>
         ) : (
           <>
             <p className="quiet">Shows which games have achievements and finds patches. You can do this later.</p>
-            <KeyForm onSaved={() => props.onChange({ ...state, has_key: true })} />
+            <KeyForm onSaved={(settings) => props.onChange({ ...state, settings, has_key: true })} />
           </>
         )}
       </section>

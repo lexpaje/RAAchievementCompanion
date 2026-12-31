@@ -24,7 +24,7 @@ const games = Array.from({ length: 712 }, (_, i) => {
 }).sort((a, b) => a.title.localeCompare(b.title));
 const settings = {
   rom_folders: ["D:\\Games"], output_folder: "C:\\Users\\you\\Documents\\Patched games", card_folder: "Roms", system_folders: {},
-  handhelds: [{ name: "Handheld A", path: "F:\\" }, { name: "Handheld B", path: "G:\\" }], setup_done: true,
+  handhelds: [{ name: "Handheld A", path: "F:\\" }, { name: "Handheld B", path: "G:\\" }], account: { name: "player", ulid: "" }, setup_done: true,
 };
 const patch = (n, kind, language, game_title, name) =>
   ({ system: "snes", game_id: n, game_title, md5: `m${n}${language}`, name, url: "", kind, language, made: false });

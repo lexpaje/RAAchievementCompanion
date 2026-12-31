@@ -1,9 +1,10 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useState } from "react";
-import { api } from "./api";
+import { api, type Settings } from "./api";
 
 /** Checks the key with RetroAchievements before saving it. */
-export function KeyForm({ onSaved }: { onSaved: () => void }) {
+export function KeyForm({ onSaved }: { onSaved: (s: Settings) => void }) {
+  const [name, setName] = useState("");
   const [key, setKey] = useState("");
   const [busy, setBusy] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
@@ -11,12 +12,9 @@ export function KeyForm({ onSaved }: { onSaved: () => void }) {
     setBusy(true);
     setProblem(null);
     try {
-      await api.setKey(key);
-      setKey("");
-      onSaved();
+      onSaved(await api.connect(name, key));
     } catch (e) {
       setProblem(String(e));
-    } finally {
       setBusy(false);
     }
   };
@@ -27,6 +25,15 @@ export function KeyForm({ onSaved }: { onSaved: () => void }) {
         save();
       }}
     >
+      <input
+        className="wide"
+        autoComplete="off"
+        spellCheck={false}
+        aria-label="RetroAchievements username"
+        placeholder="Username"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
       <div className="line">
         <input
           type="password"
@@ -36,7 +43,7 @@ export function KeyForm({ onSaved }: { onSaved: () => void }) {
           value={key}
           onChange={(e) => setKey(e.target.value)}
         />
-        <button className="plain" disabled={!key.trim() || busy}>
+        <button className="plain" disabled={!name.trim() || !key.trim() || busy}>
           {busy ? "Checking…" : "Connect"}
         </button>
       </div>

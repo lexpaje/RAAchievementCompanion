@@ -22,6 +22,7 @@ pub struct Settings {
     /// Folder names the user changed, by system id.
     pub system_folders: BTreeMap<String, String>,
     pub handhelds: Vec<Handheld>,
+    pub account: Option<crate::net::Account>,
     pub setup_done: bool,
 }
 
@@ -50,6 +51,7 @@ impl Default for Settings {
             card_folder: "Roms".into(),
             system_folders: BTreeMap::new(),
             handhelds: vec![],
+            account: None,
             setup_done: false,
         }
     }
