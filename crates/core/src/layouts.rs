@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
 /// The folder names one kind of handheld expects. They come from each project's own
-/// files and guides; MinUI's and muOS's come from the lists in RomM's Grout.
+/// files and guides, except muOS's, which RomM's Grout lists.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Preset {
     pub id: String,
