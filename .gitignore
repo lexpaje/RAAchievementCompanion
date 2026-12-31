@@ -1,0 +1,18 @@
+/target
+node_modules
+/dist
+/src-tauri/gen
+# Never commit games, patches or keys.
+*.nes
+*.sfc
+*.smc
+*.gb
+*.gbc
+*.gba
+*.nds
+*.z64
+*.n64
+*.v64
+*.chd
+*.iso
+.env*

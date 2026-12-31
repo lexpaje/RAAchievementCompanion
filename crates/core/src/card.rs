@@ -1,0 +1,312 @@
+//! Copying games to an SD card, or any folder.
+
+use crate::names::safe_file_name;
+use crate::scan::parts_of;
+use crate::store::Settings;
+use crate::Job;
+use anyhow::{bail, ensure, Context, Result};
+use serde::Serialize;
+use std::collections::HashMap;
+use std::fs::{self, File};
+use std::io::{Read, Write};
+use std::path::{Path, PathBuf};
+use walkdir::WalkDir;
+
+const FAT32_LIMIT: u64 = u32::MAX as u64;
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Drive {
+    pub path: PathBuf,
+    pub name: String,
+    pub total: u64,
+    pub free: u64,
+    pub removable: bool,
+}
+
+pub fn drives() -> Vec<Drive> {
+    let mut out: Vec<Drive> = disks()
+        .iter()
+        .map(|d| Drive {
+            path: d.mount_point().to_path_buf(),
+            name: d.name().to_string_lossy().into_owned(),
+            total: d.total_space(),
+            free: d.available_space(),
+            removable: d.is_removable(),
+        })
+        .collect();
+    out.sort_by_key(|d| (!d.removable, d.path.clone()));
+    out
+}
+
+fn disks() -> Vec<sysinfo::Disk> {
+    sysinfo::Disks::new_with_refreshed_list().map_or_else(|_| vec![], Into::into)
+}
+
+/// One game to copy.
+pub struct Item {
+    pub id: String,
+    pub title: String,
+    pub system: String,
+    pub path: PathBuf,
+    /// Compare contents, not just size: two patched versions can be equally large.
+    pub careful: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum State {
+    New,
+    Same,
+    /// A different file with this name is already on the card.
+    Different,
+    TooBig,
+    Missing,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Planned {
+    pub id: String,
+    pub title: String,
+    pub folder: String,
+    pub size: u64,
+    pub state: State,
+    #[serde(skip)]
+    files: Vec<(PathBuf, PathBuf, u64)>,
+}
+
+#[derive(Debug, Clone, Serialize)]
+pub struct Plan {
+    pub target: PathBuf,
+    pub items: Vec<Planned>,
+    pub free: Option<u64>,
+}
+
+#[derive(Debug, Default, Serialize)]
+pub struct Report {
+    pub copied: usize,
+    pub already_there: usize,
+    pub kept: Vec<String>,
+    pub failed: Vec<(String, String)>,
+    pub stopped: bool,
+}
+
+pub fn plan(items: Vec<Item>, card: &Path, settings: &Settings) -> Result<Plan> {
+    ensure!(card.is_dir(), "That card or folder isn't available any more");
+    let target = existing(card, &settings.card_folder);
+    let disks = disks();
+    let disk = disks
+        .iter()
+        .filter(|d| card.starts_with(d.mount_point()))
+        .max_by_key(|d| d.mount_point().as_os_str().len());
+    let fat32 = disk.is_some_and(|d| {
+        matches!(
+            d.file_system().to_string_lossy().to_lowercase().as_str(),
+            "fat32" | "vfat" | "msdos"
+        )
+    });
+
+    let mut taken: HashMap<String, PathBuf> = HashMap::new();
+    let mut planned = Vec::new();
+    for item in items {
+        let name = settings
+            .system_folders
+            .get(&item.system)
+            .filter(|n| !n.trim().is_empty())
+            .map_or_else(|| safe_file_name(&item.system), |n| safe_file_name(n));
+        let folder = existing(&target, &name);
+        let mut files = Vec::new();
+        for from in sources(&item.path) {
+            let base = item.path.parent().unwrap_or(Path::new(""));
+            let to = folder.join(from.strip_prefix(base).unwrap_or(&from));
+            let size = fs::metadata(&from).map_or(0, |m| m.len());
+            files.push((from, to, size));
+        }
+        let state = if files.is_empty() || files.iter().any(|f| !f.0.is_file()) {
+            State::Missing
+        } else if fat32 && files.iter().any(|f| f.2 > FAT32_LIMIT) {
+            State::TooBig
+        } else {
+            let mut state = State::Same;
+            for (from, to, size) in &files {
+                // Two of the user's folders can hold different files with the same name.
+                let clash = taken
+                    .insert(to.to_string_lossy().to_lowercase(), from.clone())
+                    .is_some_and(|other| other != *from);
+                if clash {
+                    state = State::Different;
+                    break;
+                }
+                match fs::metadata(to) {
+                    Err(_) if state == State::Same => state = State::New,
+                    Err(_) => {}
+                    Ok(m) if m.len() != *size || (item.careful && checksum(from)? != checksum(to)?) => {
+                        state = State::Different;
+                        break;
+                    }
+                    Ok(_) => {}
+                }
+            }
+            state
+        };
+        planned.push(Planned {
+            id: item.id,
+            title: item.title,
+            folder: folder
+                .strip_prefix(card)
+                .unwrap_or(&folder)
+                .display()
+                .to_string(),
+            size: files.iter().map(|f| f.2).sum(),
+            state,
+            files,
+        });
+    }
+    Ok(Plan {
+        target,
+        items: planned,
+        free: disk.map(|d| d.available_space()),
+    })
+}
+
+/// Reuses a folder that differs only in upper and lower case.
+fn existing(parent: &Path, name: &str) -> PathBuf {
+    let exact = parent.join(name);
+    if exact.exists() {
+        return exact;
+    }
+    fs::read_dir(parent)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .find(|e| e.path().is_dir() && e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
+        .map_or(exact, |e| e.path())
+}
+
+/// The game's file, plus the files it needs, such as the tracks of a disc.
+fn sources(path: &Path) -> Vec<PathBuf> {
+    if path.is_dir() {
+        return WalkDir::new(path)
+            .into_iter()
+            .flatten()
+            .filter(|e| e.file_type().is_file())
+            .map(|e| e.into_path())
+            .collect();
+    }
+    let mut out = vec![path.to_path_buf()];
+    for part in parts_of(path) {
+        for p in std::iter::once(part.clone()).chain(parts_of(&part)) {
+            if !out.contains(&p) {
+                out.push(p);
+            }
+        }
+    }
+    out
+}
+
+pub fn copy(plan: &Plan, replace: bool, job: &Job) -> Result<Report> {
+    let mut report = Report::default();
+    let todo: Vec<&Planned> = plan
+        .items
+        .iter()
+        .filter(|i| match i.state {
+            State::New => true,
+            State::Different => replace,
+            _ => false,
+        })
+        .collect();
+    let needed: u64 = todo.iter().map(|i| i.size).sum();
+    if plan.free.is_some_and(|free| needed > free) {
+        bail!("There isn't enough free space on the card");
+    }
+    for item in &plan.items {
+        match item.state {
+            State::Same => report.already_there += 1,
+            State::Different if !replace => report.kept.push(item.title.clone()),
+            State::TooBig => report.failed.push((
+                item.title.clone(),
+                "it's over 4 GB, which a FAT32 card can't hold; format the card as exFAT".into(),
+            )),
+            State::Missing => report
+                .failed
+                .push((item.title.clone(), "the original file is gone".into())),
+            _ => {}
+        }
+    }
+    let mut written = 0u64;
+    let kb = |n: u64| (n / 1024) as usize;
+    for item in todo {
+        let mut ok = true;
+        for (from, to, _) in &item.files {
+            let start = written;
+            let result = copy_file(from, to, &mut |n| {
+                written += n;
+                job.progress(kb(written), kb(needed).max(1));
+                !job.cancelled()
+            });
+            if job.cancelled() {
+                report.stopped = true;
+                return Ok(report);
+            }
+            if let Err(e) = result {
+                written = start;
+                ok = false;
+                report.failed.push((item.title.clone(), format!("{e:#}")));
+                if !plan.target.parent().is_some_and(Path::is_dir) {
+                    bail!("The card was removed. {} games were copied before that", report.copied);
+                }
+                break;
+            }
+        }
+        report.copied += usize::from(ok);
+    }
+    Ok(report)
+}
+
+/// Copies through a temporary name, then reads the copy back to check it.
+fn copy_file(from: &Path, to: &Path, more: &mut dyn FnMut(u64) -> bool) -> Result<()> {
+    let folder = to.parent().context("the destination isn't valid")?;
+    fs::create_dir_all(folder).context("couldn't create the folder on the card")?;
+    let mut part = to.as_os_str().to_owned();
+    part.push(".part");
+    let part = PathBuf::from(part);
+    let result = (|| {
+        let mut input = File::open(from).context("couldn't read the original")?;
+        let mut output = File::create(&part).context("couldn't write to the card")?;
+        let mut crc = crc32fast::Hasher::new();
+        let mut buffer = vec![0; 1 << 20];
+        loop {
+            let n = input.read(&mut buffer).context("couldn't read the original")?;
+            if n == 0 {
+                break;
+            }
+            crc.update(&buffer[..n]);
+            output.write_all(&buffer[..n]).context("couldn't write to the card")?;
+            if !more(n as u64) {
+                bail!("stopped");
+            }
+        }
+        output.sync_all().context("couldn't finish writing to the card")?;
+        drop(output);
+        if checksum(&part).context("couldn't read the copy back")? != crc.finalize() {
+            bail!("the copy on the card doesn't match the original");
+        }
+        fs::rename(&part, to).context("couldn't finish the copy")
+    })();
+    if result.is_err() {
+        let _ = fs::remove_file(&part);
+    }
+    result
+}
+
+fn checksum(path: &Path) -> Result<u32> {
+    let mut file = File::open(path)?;
+    let mut crc = crc32fast::Hasher::new();
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        let n = file.read(&mut buffer)?;
+        if n == 0 {
+            return Ok(crc.finalize());
+        }
+        crc.update(&buffer[..n]);
+    }
+}

@@ -1,0 +1,36 @@
+//! Everything the app does, without the window.
+
+pub mod card;
+pub mod hash;
+pub mod library;
+pub mod maker;
+pub mod names;
+pub mod net;
+pub mod patch;
+pub mod rom;
+pub mod scan;
+pub mod store;
+pub mod systems;
+
+use std::sync::atomic::{AtomicBool, Ordering};
+
+/// Lets long work report progress and be stopped.
+pub struct Job<'a> {
+    pub cancel: &'a AtomicBool,
+    pub report: &'a (dyn Fn(usize, usize) + Sync),
+}
+
+impl Job<'_> {
+    pub fn cancelled(&self) -> bool {
+        self.cancel.load(Ordering::Relaxed)
+    }
+
+    pub fn check(&self) -> anyhow::Result<()> {
+        anyhow::ensure!(!self.cancelled(), "Stopped");
+        Ok(())
+    }
+
+    pub fn progress(&self, done: usize, total: usize) {
+        (self.report)(done, total);
+    }
+}

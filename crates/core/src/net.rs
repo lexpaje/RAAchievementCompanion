@@ -1,0 +1,395 @@
+//! Fetching the public lists, game data and patches. Nothing here ever fetches a ROM.
+
+use crate::store::Store;
+use anyhow::{bail, ensure, Context, Result};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::collections::HashMap;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const DAY: u64 = 86_400;
+/// RetroAchievements publishes no limit, so stay well clear of being a burden.
+const RA_GAP: Duration = Duration::from_millis(1000);
+const MAX_PATCH: u64 = 150 << 20;
+
+pub struct Net {
+    agent: ureq::Agent,
+    pub ra_base: String,
+    pub dat_base: String,
+    pub patch_base: String,
+    pub ra_gap: Duration,
+    last_ra: Mutex<Option<Instant>>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RaGame {
+    pub id: u32,
+    pub title: String,
+    pub achievements: u32,
+    pub hashes: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RaHash {
+    pub md5: String,
+    pub name: String,
+    pub patch_url: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct DatRom {
+    pub game: String,
+    pub file: String,
+    pub crc: u32,
+}
+
+impl Default for Net {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Net {
+    pub fn new() -> Self {
+        let config = ureq::Agent::config_builder()
+            .user_agent(concat!("RAAchievementCompanion/", env!("CARGO_PKG_VERSION")))
+            .timeout_connect(Some(Duration::from_secs(20)))
+            .timeout_global(Some(Duration::from_secs(300)))
+            .http_status_as_error(false)
+            .tls_config(
+                ureq::tls::TlsConfig::builder()
+                    .provider(ureq::tls::TlsProvider::NativeTls)
+                    .root_certs(ureq::tls::RootCerts::PlatformVerifier)
+                    .build(),
+            )
+            .build();
+        Net {
+            agent: config.into(),
+            ra_base: "https://retroachievements.org/API".into(),
+            dat_base: "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat"
+                .into(),
+            patch_base: "https://raw.githubusercontent.com/RetroAchievements/RAPatches".into(),
+            ra_gap: RA_GAP,
+            last_ra: Mutex::new(None),
+        }
+    }
+
+    fn get(&self, url: &str, query: &[(&str, &str)], limit: u64) -> Result<(u16, Vec<u8>)> {
+        let mut req = self.agent.get(url);
+        for (k, v) in query {
+            req = req.query(k, v);
+        }
+        // The error is not passed on, because it can contain the address and so the API key.
+        let mut res = req.call().map_err(|e| match e {
+            ureq::Error::Timeout(_) => anyhow::anyhow!("the server took too long to answer"),
+            _ => anyhow::anyhow!("couldn't connect; check your internet connection"),
+        })?;
+        let status = res.status().as_u16();
+        let body = res
+            .body_mut()
+            .with_config()
+            .limit(limit)
+            .read_to_vec()
+            .map_err(|_| anyhow::anyhow!("the download was interrupted or too large"))?;
+        Ok((status, body))
+    }
+
+    fn ra(&self, endpoint: &str, key: &str, args: &[(&str, &str)]) -> Result<Value> {
+        {
+            let mut last = self.last_ra.lock().unwrap();
+            if let Some(wait) = last.and_then(|t| self.ra_gap.checked_sub(t.elapsed())) {
+                std::thread::sleep(wait);
+            }
+            *last = Some(Instant::now());
+        }
+        let mut query = vec![("y", key)];
+        query.extend_from_slice(args);
+        let (status, body) = self
+            .get(&format!("{}/{endpoint}", self.ra_base), &query, 200 << 20)
+            .context("RetroAchievements didn't respond")?;
+        match status {
+            200 => serde_json::from_slice(&body)
+                .context("RetroAchievements sent an answer the app doesn't understand"),
+            401 | 403 | 419 => bail!("RetroAchievements didn't accept your API key"),
+            429 => bail!("RetroAchievements asked the app to slow down. Try again in a few minutes"),
+            s => bail!("RetroAchievements returned an error ({s})"),
+        }
+    }
+
+    pub fn check_key(&self, key: &str) -> Result<()> {
+        self.ra("API_GetConsoleIDs.php", key, &[("a", "1"), ("g", "1")])
+            .map(|_| ())
+    }
+
+    /// Every game RetroAchievements lists for a system, with the hashes it accepts.
+    pub fn ra_games(&self, store: &Store, console: u32, key: &str, fresh: bool) -> Result<Vec<RaGame>> {
+        let file = format!("ra-games-{console}");
+        if !fresh {
+            if let Some(games) = store.cached(&file, 7 * DAY) {
+                return Ok(games);
+            }
+        }
+        let id = console.to_string();
+        let value = self.ra("API_GetGameList.php", key, &[("i", &id), ("h", "1")])?;
+        let games: Vec<RaGame> = value
+            .as_array()
+            .context("RetroAchievements sent an answer the app doesn't understand")?
+            .iter()
+            .filter_map(parse_game)
+            .collect();
+        store.put(&file, &games)?;
+        Ok(games)
+    }
+
+    pub fn ra_games_cached(&self, store: &Store, console: u32) -> Option<Vec<RaGame>> {
+        store.cached(&format!("ra-games-{console}"), u64::MAX)
+    }
+
+    pub fn ra_hashes(&self, store: &Store, game: u32, key: &str) -> Result<Vec<RaHash>> {
+        if let Some(hit) = self.ra_hashes_cached(store, game) {
+            return Ok(hit);
+        }
+        let id = game.to_string();
+        let value = self.ra("API_GetGameHashes.php", key, &[("i", &id)])?;
+        let list: Vec<RaHash> = value["Results"]
+            .as_array()
+            .context("RetroAchievements sent an answer the app doesn't understand")?
+            .iter()
+            .filter_map(parse_hash)
+            .collect();
+        store.put(&format!("ra-hashes-{game}"), &list)?;
+        Ok(list)
+    }
+
+    pub fn ra_hashes_cached(&self, store: &Store, game: u32) -> Option<Vec<RaHash>> {
+        store.cached(&format!("ra-hashes-{game}"), 14 * DAY)
+    }
+
+    /// The libretro database's list of known dumps.
+    pub fn dat(&self, store: &Store, path: &str, fresh: bool) -> Result<Vec<DatRom>> {
+        let file = format!("dat-{}", path.replace(['/', ' '], "_"));
+        if !fresh {
+            if let Some(d) = store.cached(&file, 30 * DAY) {
+                return Ok(d);
+            }
+        }
+        let url = format!("{}/{}.dat", self.dat_base, encode_path(path));
+        let (status, body) = self
+            .get(&url, &[], 60 << 20)
+            .context("couldn't download the list of known games")?;
+        ensure!(status == 200, "the list of known games isn't available ({status})");
+        let roms = parse_dat(&String::from_utf8_lossy(&body));
+        ensure!(!roms.is_empty(), "the list of known games couldn't be read");
+        store.put(&file, &roms)?;
+        Ok(roms)
+    }
+
+    pub fn dat_cached(&self, store: &Store, path: &str) -> Option<Vec<DatRom>> {
+        store.cached(&format!("dat-{}", path.replace(['/', ' '], "_")), u64::MAX)
+    }
+
+    /// Downloads a patch archive. Only RetroAchievements' own collection is accepted.
+    pub fn patch(&self, store: &Store, url: &str) -> Result<std::path::PathBuf> {
+        let path = patch_path(url)
+            .context("this patch isn't in RetroAchievements' collection, so the app won't download it")?;
+        let ext = crate::rom::ext_of(&path);
+        ensure!(crate::rom::is_archive(&ext), "this patch isn't a zip or 7z file");
+        let file = store
+            .dir("patches")?
+            .join(format!("{}.{ext}", crate::hash::md5_hex(path.as_bytes())));
+        if file.exists() {
+            return Ok(file);
+        }
+        let (status, body) = self
+            .get(&format!("{}/{}", self.patch_base, encode_path(&path)), &[], MAX_PATCH)
+            .context("couldn't download the patch")?;
+        ensure!(status == 200, "the patch isn't available right now ({status})");
+        crate::store::write_atomic(&file, &body)?;
+        Ok(file)
+    }
+}
+
+/// "https://github.com/RetroAchievements/RAPatches/raw/main/NES/x.zip" gives "main/NES/x.zip".
+pub fn patch_path(url: &str) -> Option<String> {
+    let rest = url.strip_prefix("https://")?;
+    let (host, path) = rest.split_once('/')?;
+    let path = percent_decode(path.split(['?', '#']).next()?);
+    let mut parts: Vec<&str> = path.split('/').collect();
+    let raw = host.eq_ignore_ascii_case("raw.githubusercontent.com");
+    if !raw && !host.eq_ignore_ascii_case("github.com") {
+        return None;
+    }
+    if parts.len() < 4
+        || !parts[0].eq_ignore_ascii_case("RetroAchievements")
+        || !parts[1].eq_ignore_ascii_case("RAPatches")
+        || parts.iter().any(|p| matches!(*p, "" | "." | ".."))
+    {
+        return None;
+    }
+    parts.drain(..2);
+    if !raw {
+        if !matches!(parts[0], "raw" | "blob") {
+            return None;
+        }
+        parts.remove(0);
+    }
+    if parts.starts_with(&["refs", "heads"]) {
+        parts.drain(..2);
+    }
+    (parts.len() >= 2).then(|| parts.join("/"))
+}
+
+fn percent_decode(s: &str) -> String {
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(b.len());
+    let mut i = 0;
+    while i < b.len() {
+        let hex = (b[i] == b'%')
+            .then(|| b.get(i + 1..i + 3))
+            .flatten()
+            .and_then(|h| std::str::from_utf8(h).ok())
+            .and_then(|h| u8::from_str_radix(h, 16).ok());
+        if let Some(v) = hex {
+            out.push(v);
+            i += 3;
+        } else {
+            out.push(b[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+fn encode_path(path: &str) -> String {
+    let mut out = String::new();
+    for b in path.bytes() {
+        match b {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(b as char)
+            }
+            _ => out.push_str(&format!("%{b:02X}")),
+        }
+    }
+    out
+}
+
+/// The API gives some numbers as text.
+fn number(v: &Value) -> Option<u32> {
+    v.as_u64()
+        .map(|n| n as u32)
+        .or_else(|| v.as_str()?.trim().parse().ok())
+}
+
+fn parse_game(v: &Value) -> Option<RaGame> {
+    Some(RaGame {
+        id: number(&v["ID"])?,
+        title: v["Title"].as_str()?.to_string(),
+        achievements: number(&v["NumAchievements"]).unwrap_or(0),
+        hashes: v["Hashes"]
+            .as_array()
+            .map(|h| {
+                h.iter()
+                    .filter_map(|x| x.as_str())
+                    .map(str::to_lowercase)
+                    .collect()
+            })
+            .unwrap_or_default(),
+    })
+}
+
+fn parse_hash(v: &Value) -> Option<RaHash> {
+    Some(RaHash {
+        md5: v["MD5"].as_str()?.to_lowercase(),
+        name: v["Name"].as_str().unwrap_or_default().to_string(),
+        patch_url: v["PatchUrl"]
+            .as_str()
+            .filter(|u| !u.is_empty())
+            .map(str::to_string),
+    })
+}
+
+/// Reads the clrmamepro text format. One line holds one ROM.
+pub fn parse_dat(text: &str) -> Vec<DatRom> {
+    let quoted = |line: &str| -> Option<String> {
+        let start = line.find("name \"")? + 6;
+        let rest = &line[start..];
+        Some(rest[..rest.find('"')?].to_string())
+    };
+    let mut roms = Vec::new();
+    let mut game = String::new();
+    for line in text.lines().map(str::trim) {
+        if line.starts_with("rom (") {
+            let Some(file) = quoted(line) else { continue };
+            // Look after the quoted name, which may itself contain "crc".
+            let after = &line[line.find(&file).unwrap_or(0) + file.len()..];
+            let crc = after
+                .split_once(" crc ")
+                .and_then(|(_, r)| r.split_whitespace().next())
+                .and_then(|c| u32::from_str_radix(c, 16).ok());
+            if let Some(crc) = crc {
+                roms.push(DatRom {
+                    game: if game.is_empty() { file.clone() } else { game.clone() },
+                    file,
+                    crc,
+                });
+            }
+        } else if line.starts_with("name \"") {
+            game = quoted(line).unwrap_or_default();
+        } else if line.starts_with("game (") {
+            game.clear();
+        }
+    }
+    roms
+}
+
+pub fn by_crc(roms: &[DatRom]) -> HashMap<u32, &DatRom> {
+    let mut map = HashMap::new();
+    for r in roms {
+        map.entry(r.crc).or_insert(r);
+    }
+    map
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_the_official_collection_is_accepted() {
+        let ok = "https://github.com/RetroAchievements/RAPatches/raw/main/MD/Translation/Russian/1-Sonic1-Russian.zip";
+        assert_eq!(patch_path(ok).unwrap(), "main/MD/Translation/Russian/1-Sonic1-Russian.zip");
+        let spaced = "https://github.com/RetroAchievements/RAPatches/raw/refs/heads/main/Sega%20CD/a.7z";
+        assert_eq!(patch_path(spaced).unwrap(), "main/Sega CD/a.7z");
+        for bad in [
+            "https://evil.example/RetroAchievements/RAPatches/raw/main/a.zip",
+            "http://github.com/RetroAchievements/RAPatches/raw/main/a.zip",
+            "https://github.com/RetroAchievements/RAPatches/raw/main/../../../x/y/a.zip",
+            "https://github.com/RetroAchievements/RAPatches/raw/main/%2e%2e/%2e%2e/a.zip",
+            "https://github.com/someone/RAPatches/raw/main/a.zip",
+            "https://github.com/RetroAchievements/RAPatches/issues/1/a.zip",
+        ] {
+            assert_eq!(patch_path(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn reads_dat_entries() {
+        let text = "clrmamepro (\n\tname \"List\"\n)\n\ngame (\n\tname \"Foo (USA)\"\n\tserial \"X\"\n\trom ( name \"Foo (USA).z64\" size 4 crc 002C3B2A md5 AA sha1 BB serial \"X\" )\n)\n";
+        assert_eq!(
+            parse_dat(text),
+            [DatRom { game: "Foo (USA)".into(), file: "Foo (USA).z64".into(), crc: 0x002C3B2A }]
+        );
+    }
+
+    #[test]
+    fn reads_api_answers() {
+        let g = serde_json::json!({"Title":"A","ID":"12","NumAchievements":3,"Hashes":["ABCD"]});
+        assert_eq!(
+            parse_game(&g).unwrap(),
+            RaGame { id: 12, title: "A".into(), achievements: 3, hashes: vec!["abcd".into()] }
+        );
+        let h = serde_json::json!({"MD5":"AB","Name":"x.nes","Labels":[],"PatchUrl":null});
+        assert_eq!(parse_hash(&h).unwrap().patch_url, None);
+    }
+}
