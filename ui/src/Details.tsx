@@ -12,7 +12,7 @@ function explain(g: Game): string {
     case "achievements":
       return "RetroAchievements accepts this exact file.";
     case "other_version":
-      return "RetroAchievements has this game, but doesn't accept this file. You may need another release of it.";
+      return "RetroAchievements has this game, but doesn't accept this version.";
     case "unverified":
       return "RetroAchievements has this game. The file is too large to check, so it was matched by name.";
     case "no_achievements":
@@ -110,7 +110,7 @@ export function Details(props: {
                 checked={choice === p.md5}
                 onChoose={() => setChoice(p.md5)}
                 title={hack ? p.name : patchTitle(p)}
-                sub={hack ? (p.made ? "Already made" : "") : p.name + (p.made ? " · Already made" : "")}
+                sub={[!hack && p.name, `Patch: ${p.file}`, p.made && "Already made"].filter(Boolean).join("\n")}
               />
             ))}
           </fieldset>

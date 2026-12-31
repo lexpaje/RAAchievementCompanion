@@ -2,6 +2,7 @@
 
 pub mod card;
 pub mod hash;
+pub mod layouts;
 pub mod library;
 pub mod maker;
 pub mod names;

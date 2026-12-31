@@ -193,10 +193,9 @@ impl Net {
         fresh: bool,
     ) -> Result<Achievements> {
         let file = format!("player-{}", crate::names::safe_file_name(&account.ulid));
-        if !fresh {
-            if let Some(hit) = store.cached(&file, 900) {
-                return Ok(hit);
-            }
+        // Even when asked to refresh, never more than once in five minutes.
+        if let Some(hit) = store.cached(&file, if fresh { 300 } else { 900 }) {
+            return Ok(hit);
         }
         let user = ("u", account.ulid.as_str());
         let profile = self.ra("API_GetUserProfile.php", key, &[user])?;
@@ -237,10 +236,9 @@ impl Net {
     /// Their documentation asks apps to keep this answer for a long time.
     pub fn ra_games(&self, store: &Store, console: u32, key: &str, fresh: bool) -> Result<Vec<RaGame>> {
         let file = format!("ra-games-{console}");
-        if !fresh {
-            if let Some(games) = store.cached(&file, 30 * DAY) {
-                return Ok(games);
-            }
+        // So refreshing asks again at most once a day.
+        if let Some(games) = store.cached(&file, if fresh { DAY } else { 30 * DAY }) {
+            return Ok(games);
         }
         let id = console.to_string();
         let value = self.ra("API_GetGameList.php", key, &[("i", &id), ("h", "1")])?;
@@ -275,16 +273,14 @@ impl Net {
     }
 
     pub fn ra_hashes_cached(&self, store: &Store, game: u32) -> Option<Vec<RaHash>> {
-        store.cached(&format!("ra-hashes-{game}"), 14 * DAY)
+        store.cached(&format!("ra-hashes-{game}"), 30 * DAY)
     }
 
     /// The libretro database's list of known dumps.
     pub fn dat(&self, store: &Store, path: &str, fresh: bool) -> Result<Vec<DatRom>> {
         let file = format!("dat-{}", path.replace(['/', ' '], "_"));
-        if !fresh {
-            if let Some(d) = store.cached(&file, 30 * DAY) {
-                return Ok(d);
-            }
+        if let Some(d) = store.cached(&file, if fresh { DAY } else { 30 * DAY }) {
+            return Ok(d);
         }
         let url = format!("{}/{}.dat", self.dat_base, encode_path(path));
         let (status, body) = self

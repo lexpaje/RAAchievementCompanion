@@ -3,12 +3,14 @@
 mod secret;
 
 use companion_core::card::{self, Drive, Item, Plan, Report};
+use companion_core::layouts::{self, Layout, Preset};
 use companion_core::library::{made_id, Game, Hack, Lists, PatchOption};
 use companion_core::net::{Achievements, Net};
 use companion_core::scan::{self, Rom};
 use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
 use companion_core::{maker, Job};
+use anyhow::Context;
 use serde::Serialize;
 use std::collections::HashSet;
 use std::path::PathBuf;
@@ -53,6 +55,7 @@ struct Snapshot {
     settings: Settings,
     has_key: bool,
     systems: &'static [System],
+    layouts: &'static [Preset],
     games: Vec<Game>,
     problems: Vec<String>,
 }
@@ -110,9 +113,16 @@ impl App {
             settings: self.data().settings,
             has_key: secret::get().is_some(),
             systems: SYSTEMS,
+            layouts: layouts::presets(),
             games: self.games(),
             problems,
         }
+    }
+
+    fn layout(&self, handheld: &str) -> anyhow::Result<Layout> {
+        let handhelds = self.data().settings.handhelds;
+        let found = handhelds.into_iter().find(|h| h.name == handheld);
+        Ok(found.context("That handheld isn't in the app any more")?.layout)
     }
 
     fn items(&self, ids: &[String]) -> Vec<Item> {
@@ -252,7 +262,7 @@ async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) ->
     .await
 }
 
-/// Runs quietly in the background after a scan.
+/// Runs in the background when the user opens the patches.
 #[tauri::command]
 async fn check_patches(window: AppHandle, app: State<'_, Arc<App>>) -> Reply<Vec<Game>> {
     work(&app, move |app| {
@@ -301,14 +311,31 @@ async fn drives(app: State<'_, Arc<App>>) -> Reply<Vec<Drive>> {
     work(&app, |_| Ok(card::drives())).await
 }
 
+/// Cards that are in the computer but that Windows can't read.
+#[tauri::command]
+async fn unreadable_cards(app: State<'_, Arc<App>>) -> Reply<Vec<String>> {
+    work(&app, |_| Ok(card::unreadable())).await
+}
+
+/// The game folders a card already has, or None when there are none to go by.
+#[tauri::command]
+async fn card_layout(app: State<'_, Arc<App>>, path: PathBuf) -> Reply<Option<layouts::Found>> {
+    work(&app, move |_| Ok(layouts::look(&path))).await
+}
+
 /// Saves a card or folder as a named handheld.
 #[tauri::command]
-async fn add_handheld(app: State<'_, Arc<App>>, name: String, path: PathBuf) -> Reply<Settings> {
+async fn add_handheld(
+    app: State<'_, Arc<App>>,
+    name: String,
+    path: PathBuf,
+    layout: Layout,
+) -> Reply<Settings> {
     work(&app, move |app| {
         anyhow::ensure!(path.is_dir(), "That card or folder isn't available any more");
         app.change(|s| {
             s.handhelds.retain(|h| h.name != name);
-            s.handhelds.push(Handheld { name, volume: card::volume_of(&path), path });
+            s.handhelds.push(Handheld { name, volume: card::volume_of(&path), path, layout });
         })
     })
     .await
@@ -321,9 +348,14 @@ async fn connected(app: State<'_, Arc<App>>) -> Reply<Vec<Option<PathBuf>>> {
 }
 
 #[tauri::command]
-async fn preview(app: State<'_, Arc<App>>, ids: Vec<String>, card: PathBuf) -> Reply<Plan> {
+async fn preview(
+    app: State<'_, Arc<App>>,
+    ids: Vec<String>,
+    handheld: String,
+    card: PathBuf,
+) -> Reply<Plan> {
     work(&app, move |app| {
-        card::plan(app.items(&ids), &card, &app.data().settings)
+        card::plan(app.items(&ids), &card, &app.layout(&handheld)?)
     })
     .await
 }
@@ -335,6 +367,7 @@ async fn send(
     app: State<'_, Arc<App>>,
     ids: Vec<String>,
     patch: Option<PatchOption>,
+    handheld: String,
     card: PathBuf,
     replace: bool,
 ) -> Reply<Sent> {
@@ -342,6 +375,7 @@ async fn send(
         let _guard = begin(&app.send)?;
         // Don't spend time patching for a card that isn't there.
         anyhow::ensure!(card.is_dir(), "That card or folder isn't available any more");
+        let layout = app.layout(&handheld)?;
         let mut ids = ids;
         if let Some(option) = patch {
             let d = app.data();
@@ -363,7 +397,7 @@ async fn send(
             data.made.push(made);
             app.store.save("made", &data.made)?;
         }
-        let plan = card::plan(app.items(&ids), &card, &app.data().settings)?;
+        let plan = card::plan(app.items(&ids), &card, &layout)?;
         let report = tracked(&window, &app.send, "copy", |job| {
             job.progress(0, 1);
             card::copy(&plan, replace, job)
@@ -428,9 +462,11 @@ pub fn run() {
             }
             let mut net = Net::new();
             redirect(&mut net);
+            let mut roms = store.load("roms").unwrap_or_default();
+            scan::drop_ignored(&mut roms);
             let data = Data {
                 settings,
-                roms: Arc::new(store.load("roms").unwrap_or_default()),
+                roms: Arc::new(roms),
                 made: store.load("made").unwrap_or_default(),
                 lists: Arc::default(),
             };
@@ -456,6 +492,8 @@ pub fn run() {
             original,
             search_hacks,
             drives,
+            unreadable_cards,
+            card_layout,
             add_handheld,
             connected,
             preview,

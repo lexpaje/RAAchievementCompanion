@@ -65,17 +65,23 @@ pub static SYSTEMS: &[System] = &[
     by_name(sys("psx", "PlayStation", Some(12), &["ps1", "ps", "playstation"], &["chd", "cue", "pbp", "iso", "img", "bin", "m3u"], &["redump/Sony - PlayStation"])),
     by_name(sys("ps2", "PlayStation 2", Some(21), &["playstation 2"], &["chd", "iso", "cso", "cue", "bin", "m3u"], &["redump/Sony - PlayStation 2"])),
     by_name(sys("psp", "PSP", Some(41), &["playstation portable"], &["iso", "cso", "chd", "pbp"], &["no-intro/Sony - PlayStation Portable", "redump/Sony - PlayStation Portable"])),
-    by_name(sys("ps3", "PlayStation 3", None, &["playstation 3"], &["iso", "pkg"], &["redump/Sony - PlayStation 3"])),
     by_name(sys("gc", "GameCube", Some(16), &["gamecube", "ngc"], &["rvz", "iso", "gcm", "gcz", "ciso", "wbfs", "m3u"], &["redump/Nintendo - GameCube"])),
     by_name(sys("wii", "Wii", Some(19), &[], &["rvz", "iso", "wbfs", "wad", "gcz"], &["redump/Nintendo - Wii"])),
     by_name(sys("dreamcast", "Dreamcast", Some(40), &["dc"], &["chd", "gdi", "cdi", "cue", "bin", "m3u"], &["redump/Sega - Dreamcast"])),
     by_name(sys("saturn", "Saturn", Some(39), &["segasaturn"], &["chd", "cue", "iso", "bin", "m3u"], &["redump/Sega - Saturn"])),
     by_name(sys("segacd", "Sega CD", Some(9), &["megacd"], &["chd", "cue", "iso", "bin", "m3u"], &["redump/Sega - Mega-CD - Sega CD"])),
-    by_name(sys("3ds", "Nintendo 3DS", None, &["n3ds"], &["3ds", "cci", "cia", "cxi", "3dsx", "zcci", "zcia"], &["no-intro/Nintendo - Nintendo 3DS"])),
-    by_name(sys("switch", "Switch", None, &["nintendo switch"], &["nsp", "xci", "nsz", "xcz"], &[])),
-    by_name(sys("switch2", "Switch 2", None, &["switch 2", "nintendo switch 2"], &["nsp", "xci", "nsz", "xcz"], &[])),
     by_name(sys("arcade", "Arcade", None, &["mame", "fbneo", "fba", "neogeo", "cps1", "cps2", "cps3"], &["zip", "7z", "chd"], &[])),
 ];
+
+/// Systems the app leaves out on purpose. Their folders are never read.
+const IGNORED: &[&str] = &[
+    "ps3", "playstation 3", "playstation3", "3ds", "n3ds", "nintendo 3ds", "switch", "nintendo switch",
+    "nsw", "switch2", "switch 2", "nintendo switch 2",
+];
+
+pub fn ignored(folder: &str) -> bool {
+    IGNORED.contains(&folder.to_lowercase().as_str())
+}
 
 pub fn by_id(id: &str) -> Option<&'static System> {
     SYSTEMS.iter().find(|s| s.id == id)

@@ -35,6 +35,7 @@ export interface Patch {
   md5: string;
   name: string;
   url: string;
+  file: string;
   kind: "translation" | "hack" | "bonus" | "fix" | "other";
   language: string | null;
   made: boolean;
@@ -53,13 +54,27 @@ export interface Hack {
 export interface Handheld {
   name: string;
   path: string;
+  layout: Layout;
+}
+
+/** Where games go on a handheld's card. Blank names are chosen by the app. */
+export interface Layout {
+  /** A kind of handheld, or empty for the user's own names. */
+  preset: string;
+  root: string | null;
+  folders: Record<string, string>;
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  root: string;
+  folders: Record<string, string>;
 }
 
 export interface Settings {
   rom_folders: string[];
   output_folder: string;
-  card_folder: string;
-  system_folders: Record<string, string>;
   handhelds: Handheld[];
   account: { name: string; ulid: string } | null;
   setup_done: boolean;
@@ -75,6 +90,7 @@ export interface Snapshot {
   settings: Settings;
   has_key: boolean;
   systems: System[];
+  layouts: Preset[];
   games: Game[];
   problems: string[];
 }
@@ -92,7 +108,7 @@ export interface Planned {
   title: string;
   folder: string;
   size: number;
-  state: "new" | "same" | "different" | "too_big" | "missing";
+  state: "new" | "same" | "different" | "too_big" | "missing" | "no_folder";
 }
 
 export interface Plan {
@@ -125,11 +141,15 @@ export const api = {
   searchHacks: (text: string, system: string | null) =>
     invoke<Hack[]>("search_hacks", { text, system }),
   drives: () => invoke<Drive[]>("drives"),
-  addHandheld: (name: string, path: string) => invoke<Settings>("add_handheld", { name, path }),
+  unreadableCards: () => invoke<string[]>("unreadable_cards"),
+  cardLayout: (path: string) => invoke<{ systems: number; preset: string } | null>("card_layout", { path }),
+  addHandheld: (name: string, path: string, layout: Layout) =>
+    invoke<Settings>("add_handheld", { name, path, layout }),
   connected: () => invoke<(string | null)[]>("connected"),
-  preview: (ids: string[], card: string) => invoke<Plan>("preview", { ids, card }),
-  send: (ids: string[], patch: Patch | null, card: string, replace: boolean) =>
-    invoke<{ report: Report; games: Game[] }>("send", { ids, patch, card, replace }),
+  preview: (ids: string[], handheld: string, card: string) =>
+    invoke<Plan>("preview", { ids, handheld, card }),
+  send: (ids: string[], patch: Patch | null, handheld: string, card: string, replace: boolean) =>
+    invoke<{ report: Report; games: Game[] }>("send", { ids, patch, handheld, card, replace }),
   stop: (task: "scan" | "check" | "send") => invoke<void>("stop", { task }),
 };
 

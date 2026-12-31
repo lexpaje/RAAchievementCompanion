@@ -68,6 +68,9 @@ pub struct PatchOption {
     pub md5: String,
     pub name: String,
     pub url: String,
+    /// The patch's own file name, which often names its author.
+    #[serde(default)]
+    pub file: String,
     pub kind: PatchKind,
     pub language: Option<String>,
     #[serde(default)]
@@ -398,6 +401,9 @@ impl Lists {
                     made: made.iter().any(|m| m.md5 == h.md5 && m.path.is_file()),
                     name: if h.name.is_empty() { tidy(&game.title) } else { h.name },
                     md5: h.md5,
+                    file: crate::net::patch_path(&url)
+                        .and_then(|p| p.rsplit('/').next().map(Into::into))
+                        .unwrap_or_default(),
                     url,
                     kind,
                     language,

@@ -2,10 +2,11 @@
 
 use companion_core::card::{self, Item, State};
 use companion_core::hash::{crc32, md5_hex, ra_hash};
+use companion_core::layouts::Layout;
 use companion_core::library::{Lists, PatchKind, Status};
 use companion_core::net::Net;
-use companion_core::scan::{scan, Rom};
-use companion_core::store::{Settings, Store};
+use companion_core::scan::{drop_ignored, scan, Rom};
+use companion_core::store::Store;
 use companion_core::{maker, Job};
 use std::collections::HashMap;
 use std::fs;
@@ -172,8 +173,13 @@ impl World {
         put("psx/Test Racer (USA).chd", b"not read");
         put("psx/Two Tracks.cue", b"FILE \"Two Tracks.bin\" BINARY\n  TRACK 01 MODE2/2352\n");
         put("psx/Two Tracks.bin", b"track");
-        put("switch/Some Game [0100].nsp", b"x");
-        put("ps3/BigGame/PS3_GAME/USRDIR/EBOOT.BIN", b"x");
+        // Systems the app leaves out.
+        for folder in ["switch", "Switch 2", "3DS", "n3ds", "PS3"] {
+            put(&format!("{folder}/Left Out.zip"), b"x");
+            put(&format!("{folder}/Left Out.iso"), b"x");
+        }
+        put("switch/Left Out [0100].nsp", b"x");
+        put("Left Out/PS3_GAME/USRDIR/EBOOT.BIN", b"x");
         put("nes/media/cover.png", b"x");
         put("mystery/thing.iso", b"x");
         put("nes/broken.zip", b"this is not a zip");
@@ -192,7 +198,6 @@ impl World {
             (dat("Quiet Game (Japan)", "gba", &quiet) + &dat("Test Saga, The (Europe)", "gba", &wrong_rev)).into(),
         );
         pages.insert(d("redump/Sony - PlayStation"), dat("Test Racer (USA)", "bin", b"?").into());
-        pages.insert(d("redump/Sony - PlayStation 3"), dat("Other (USA)", "iso", b"?").into());
 
         let mut list = |console: u32, games: serde_json::Value| {
             pages.insert(format!("/api/API_GetGameList.php?y=good&i={console}&h=1"), games.to_string().into());
@@ -304,10 +309,8 @@ fn scan_patch_and_copy() {
     assert_eq!(status("The Test Saga"), ("gba", Status::OtherVersion, false));
     assert_eq!(status("Test Racer"), ("psx", Status::Unverified, true));
     assert_eq!(status("Two Tracks"), ("psx", Status::NotRecognised, false));
-    assert_eq!(status("Some Game"), ("switch", Status::NoAchievements, true));
-    assert_eq!(status("BigGame"), ("ps3", Status::NoAchievements, true));
     assert_eq!(status("thing"), ("mystery", Status::NotRecognised, false));
-    assert_eq!(games.len(), 12, "tracks and pictures aren't games");
+    assert_eq!(games.len(), 10, "tracks and pictures aren't games");
 
     // Patch counts are unknown until asked, then counted with bonus sets.
     let kart = |g: &[companion_core::library::Game]| g.iter().find(|g| g.title == "Test Kart").unwrap().patches;
@@ -326,7 +329,7 @@ fn scan_patch_and_copy() {
     let hack = &lists.search_hacks("remix quest", None)[0];
     let (o, hack) = make("nes", hack.game_id, "Test Quest - Remix");
     let hack = hack.unwrap();
-    assert_eq!(o.kind, PatchKind::Hack);
+    assert_eq!((o.kind, o.file.as_str()), (PatchKind::Hack, "2-Remix.zip"));
     assert_eq!(hack.path, out.join("nes").join("Test Quest - Remix.nes"));
     assert!(fs::read(&hack.path).unwrap().starts_with(b"NES\x1a"));
     let (o, land) = make("snes", 3, "Test Land (Fr)");
@@ -356,8 +359,8 @@ fn scan_patch_and_copy() {
     // Copy originals and patched games to the card.
     let card = w.dir.path().join("card");
     fs::create_dir_all(card.join("ROMS/NES")).unwrap();
-    let mut settings = Settings::default();
-    settings.system_folders.insert("snes".into(), "SuperNES".into());
+    let mut layout = Layout::default();
+    layout.folders.insert("snes".into(), "SuperNES".into());
     let made = [hack, land, kart];
     let all = lists.games(&roms, &made, &w.net, &w.store);
     assert_eq!(all.iter().filter(|g| g.made_from.is_some()).count(), 3);
@@ -372,16 +375,15 @@ fn scan_patch_and_copy() {
             })
             .collect()
     };
-    let plan = card::plan(items(), &card, &settings).unwrap();
+    let plan = card::plan(items(), &card, &layout).unwrap();
     assert!(plan.items.iter().all(|i| i.state == State::New), "{:?}", plan.items);
     let report = card::copy(&plan, false, &job(&NO)).unwrap();
-    assert_eq!((report.copied, report.failed.len()), (15, 0));
+    assert_eq!((report.copied, report.failed.len()), (13, 0));
     for f in [
         "ROMS/NES/Test Quest (USA).zip",
         "ROMS/NES/Test Quest - Remix.nes",
         "ROMS/SuperNES/Test Land (Fr).sfc",
         "ROMS/psx/Two Tracks.bin",
-        "ROMS/ps3/BigGame/PS3_GAME/USRDIR/EBOOT.BIN",
     ] {
         // A case-insensitive disk accepts either spelling.
         assert!(card.join(f).is_file() || f.contains("(Fr)"), "{f} missing");
@@ -389,9 +391,9 @@ fn scan_patch_and_copy() {
 
     // Second time: nothing to do. A changed file is kept unless replacing is allowed.
     fs::write(card.join("ROMS/gba/Quiet Game (Japan).gba"), b"mine").unwrap();
-    let plan = card::plan(items(), &card, &settings).unwrap();
+    let plan = card::plan(items(), &card, &layout).unwrap();
     let report = card::copy(&plan, false, &job(&NO)).unwrap();
-    assert_eq!((report.copied, report.already_there, report.kept.len()), (0, 14, 1));
+    assert_eq!((report.copied, report.already_there, report.kept.len()), (0, 12, 1));
     assert_eq!(fs::read(card.join("ROMS/gba/Quiet Game (Japan).gba")).unwrap(), b"mine");
     assert_eq!(card::copy(&plan, true, &job(&NO)).unwrap().copied, 1);
 
@@ -414,6 +416,37 @@ fn rescans_are_quick_and_notice_changes() {
         let remembered = r.ra_hash.as_deref() == Some("remembered");
         assert_eq!(remembered, r.path != quest && r.error.is_none(), "{}", r.path.display());
     }
+}
+
+#[test]
+fn left_out_systems_are_never_listed() {
+    let w = World::new();
+    let before = snapshot(&w.dir.path().join("roms"));
+    let roms = w.scan(vec![]);
+    assert!(roms.iter().all(|r| !r.path.to_string_lossy().contains("Left Out")));
+    let own = scan(&[w.dir.path().join("roms/PS3")], vec![], &job(&NO)).unwrap();
+    assert!(own.is_empty(), "also when chosen directly");
+
+    // Entries an earlier version saved.
+    let mut saved = roms.clone();
+    for (rom, system) in saved.iter_mut().zip(["ps3", "3ds", "switch", "switch2"]) {
+        rom.system = system.into();
+    }
+    drop_ignored(&mut saved);
+    assert_eq!(saved.len(), roms.len() - 4);
+    assert_eq!(snapshot(&w.dir.path().join("roms")), before, "files stay untouched");
+}
+
+#[test]
+fn refreshing_lists_asks_at_most_once_a_day() {
+    let w = World::new();
+    let roms = w.scan(vec![]);
+    let load = |fresh| Lists::load(&w.net, &w.store, &roms, Some("good"), fresh, &job(&NO)).unwrap();
+    load(false);
+    let asked = w.log.lock().unwrap().len();
+    load(true);
+    load(true);
+    assert_eq!(w.log.lock().unwrap().len(), asked);
 }
 
 #[test]
@@ -472,7 +505,7 @@ fn progress_is_read_in_pages_and_remembered() {
     assert_eq!((all.points, all.softcore_points, all.games.len()), (90, 3, 501));
     assert_eq!(all.recent.iter().map(|u| u.id).collect::<Vec<_>>(), [2, 1]);
     let requests = log.lock().unwrap().len();
-    assert_eq!(net.achievements(&store, "good", &account, false).unwrap(), all);
+    assert_eq!(net.achievements(&store, "good", &account, true).unwrap(), all);
     assert_eq!(log.lock().unwrap().len(), requests, "remembered");
 }
 
@@ -509,7 +542,7 @@ fn stopping_a_copy_leaves_no_partial_file() {
         path: w.dir.path().join("roms/snes/Test Land (Europe).smc"),
         careful: false,
     };
-    let plan = card::plan(vec![item], &card, &Settings::default()).unwrap();
+    let plan = card::plan(vec![item], &card, &Layout::default()).unwrap();
     let stop = AtomicBool::new(true);
     assert!(card::copy(&plan, false, &job(&stop)).unwrap().stopped);
     assert_eq!(snapshot(&card), []);

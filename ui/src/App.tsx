@@ -27,6 +27,7 @@ export function App() {
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [checking, setChecking] = useState<Progress | null>(null);
+  const [checked, setChecked] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending | null>(null);
   const [handheld, setHandheld] = useState(() => localStorage.getItem("handheld"));
@@ -45,14 +46,7 @@ export function App() {
       const next = await api.scan(fresh);
       setState(next);
       setProblem(next.problems[0] ?? null);
-      if (next.has_key) {
-        api
-          .checkPatches()
-          .then(setGames)
-          // Stopping is not a problem, and the next scan carries on where this left off.
-          .catch((e) => e !== "Stopped" && setProblem(String(e)))
-          .finally(() => setChecking(null));
-      }
+      setChecked(false);
     } catch (e) {
       if (e !== "Stopped") setProblem(String(e));
     } finally {
@@ -60,6 +54,19 @@ export function App() {
       setScanning(false);
     }
   }, []);
+
+  // RetroAchievements asks apps not to call more than they need, so only once someone looks.
+  const wanted = view === "patches" && !!state?.has_key && !scanning && !checked;
+  useEffect(() => {
+    if (!wanted) return;
+    setChecked(true);
+    api
+      .checkPatches()
+      .then(setGames)
+      // Stopping is not a problem, and the next time carries on where this left off.
+      .catch((e) => e !== "Stopped" && setProblem(String(e)))
+      .finally(() => setChecking(null));
+  }, [wanted]);
 
   useEffect(() => {
     const off = listen<Progress>("progress", ({ payload }) => {
@@ -176,6 +183,7 @@ export function App() {
           key={sending.ids.join() + (sending.patch?.md5 ?? "")}
           sending={sending}
           handhelds={handhelds}
+          layouts={state.layouts}
           current={current}
           onChoose={chooseHandheld}
           onSettings={(settings) => setState((s) => s && { ...s, settings })}

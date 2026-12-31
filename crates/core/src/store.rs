@@ -1,8 +1,8 @@
 //! Small JSON files in the app's data folder.
 
+use crate::layouts::Layout;
 use anyhow::{Context, Result};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -12,15 +12,11 @@ pub struct Store {
     root: PathBuf,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
     pub rom_folders: Vec<PathBuf>,
     pub output_folder: PathBuf,
-    /// Folder on the card that holds one folder per system.
-    pub card_folder: String,
-    /// Folder names the user changed, by system id.
-    pub system_folders: BTreeMap<String, String>,
     pub handhelds: Vec<Handheld>,
     pub account: Option<crate::net::Account>,
     pub setup_done: bool,
@@ -34,6 +30,8 @@ pub struct Handheld {
     /// Tells two cards apart when Windows gives them the same letter.
     #[serde(default)]
     pub volume: Option<Volume>,
+    #[serde(default)]
+    pub layout: Layout,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,20 +39,6 @@ pub struct Volume {
     pub mount: PathBuf,
     pub label: String,
     pub total: u64,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Settings {
-            rom_folders: vec![],
-            output_folder: PathBuf::new(),
-            card_folder: "Roms".into(),
-            system_folders: BTreeMap::new(),
-            handhelds: vec![],
-            account: None,
-            setup_done: false,
-        }
-    }
 }
 
 /// A patched game the app made.

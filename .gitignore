@@ -16,3 +16,4 @@ node_modules
 *.chd
 *.iso
 .env*
+/ui/public/licences.txt

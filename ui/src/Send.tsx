@@ -8,6 +8,7 @@ import {
   type Game,
   type Handheld,
   type Plan,
+  type Preset,
   type Progress,
   type Report,
   type Settings,
@@ -19,6 +20,7 @@ import { AddHandheld } from "./AddHandheld";
 export function Send(props: {
   sending: Sending;
   handhelds: Handheld[];
+  layouts: Preset[];
   current: Handheld | null;
   onChoose: (name: string) => void;
   onSettings: (s: Settings) => void;
@@ -38,6 +40,7 @@ export function Send(props: {
   const started = useRef(false);
 
   const card = (current && cards?.[handhelds.indexOf(current)]) || null;
+  const name = current?.name ?? "";
   const finished = report !== null || problem !== null;
 
   useEffect(() => {
@@ -63,13 +66,13 @@ export function Send(props: {
 
   const go = useCallback(
     async (overwrite: boolean) => {
-      if (!card) return;
+      if (!card || !current) return;
       setBusy(true);
       setReport(null);
       setProblem(null);
       setProgress(null);
       try {
-        const sent = await api.send(sending.ids, sending.patch, card, overwrite);
+        const sent = await api.send(sending.ids, sending.patch, current.name, card, overwrite);
         setReport(sent.report);
         props.onGames(sent.games);
       } catch (e) {
@@ -78,26 +81,25 @@ export function Send(props: {
         setBusy(false);
       }
     },
-    [card, sending],
+    [card, current, sending],
   );
 
   useEffect(() => {
-    if (!card || started.current) return;
+    if (!card || !name || started.current) return;
     if (single) {
       started.current = true;
       go(false);
       return;
     }
-    let current = true;
+    let live = true;
     setPlan(null);
-    api.preview(sending.ids, card).then(
-      (p) => current && setPlan(p),
-      (e) => current && setProblem(String(e)),
+    api.preview(sending.ids, name, card).then(
+      (p) => live && setPlan(p),
+      (e) => live && setProblem(String(e)),
     );
-    return () => void (current = false);
-  }, [card, single, go, sending]);
+    return () => void (live = false);
+  }, [card, name, single, go, sending]);
 
-  const name = current?.name ?? "your handheld";
   const close = () => {
     if (busy) api.stop("send");
     else props.onClose();
@@ -110,6 +112,7 @@ export function Send(props: {
   if (!current) {
     body = (
       <AddHandheld
+        layouts={props.layouts}
         onAdded={(settings, added) => {
           props.onSettings(settings);
           props.onChoose(added);
@@ -239,6 +242,7 @@ function Preview(props: {
   const bytes = going.reduce((n, i) => n + i.size, 0);
   const full = plan.free !== null && bytes > plan.free;
   const skipped = [...by("too_big"), ...by("missing")];
+  const homeless = by("no_folder");
   return (
     <>
       <h2>
@@ -253,6 +257,12 @@ function Preview(props: {
       {skipped.length > 0 && (
         <p>
           {count(skipped.length, "game")} can't be copied, because the file is over 4 GB on a FAT32 card or has gone.
+        </p>
+      )}
+      {homeless.length > 0 && (
+        <p>
+          {count(homeless.length, "game")} won't be copied, because {props.name} has no folder for that system. You can
+          give it one in Settings.
         </p>
       )}
       {different.length > 0 && (

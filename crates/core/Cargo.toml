@@ -19,6 +19,9 @@ walkdir = "2"
 xdelta-rs = { version = "0.1", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
 [build-dependencies]
 cc = "1"
 

@@ -54,6 +54,11 @@ const SKIP: &[&str] = &[
     "downloaded_images", "downloaded_media", "cheats", "themes",
 ];
 
+/// Removes games of systems the app leaves out, which an earlier version may have saved.
+pub fn drop_ignored(roms: &mut Vec<Rom>) {
+    roms.retain(|r| !systems::ignored(&r.system));
+}
+
 struct Found {
     path: PathBuf,
     system: Option<&'static System>,
@@ -102,6 +107,9 @@ pub fn scan(roots: &[PathBuf], previous: Vec<Rom>, job: &Job) -> Result<Vec<Rom>
 fn find(root: &Path, out: &mut Vec<Found>) {
     // The chosen folder may itself be a system folder, such as D:\roms\snes.
     let root_name = root.file_name().unwrap_or_default().to_string_lossy();
+    if systems::ignored(&root_name) {
+        return;
+    }
     let mut hidden = HashSet::new();
     let mut found = Vec::new();
     let mut walk = WalkDir::new(root).into_iter();
@@ -124,15 +132,12 @@ fn find(root: &Path, out: &mut Vec<Found>) {
             if entry.depth() == 0 {
                 continue;
             }
-            if name.starts_with('.') || SKIP.contains(&name.to_lowercase().as_str()) {
+            if name.starts_with('.')
+                || SKIP.contains(&name.to_lowercase().as_str())
+                || (from_folder.is_none() && systems::ignored(&name))
+                || path.join("PS3_GAME").is_dir()
+            {
                 walk.skip_current_dir();
-            } else if path.join("PS3_GAME").is_dir() {
-                walk.skip_current_dir();
-                found.push(Found {
-                    path: path.to_path_buf(),
-                    system: systems::by_id("ps3"),
-                    label: "ps3".into(),
-                });
             }
             continue;
         }

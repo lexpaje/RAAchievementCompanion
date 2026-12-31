@@ -1,8 +1,8 @@
 //! Copying games to an SD card, or any folder.
 
-use crate::names::safe_file_name;
+use crate::layouts::Layout;
 use crate::scan::parts_of;
-use crate::store::{Handheld, Settings, Volume};
+use crate::store::{Handheld, Volume};
 use crate::Job;
 use anyhow::{bail, ensure, Context, Result};
 use serde::Serialize;
@@ -51,6 +51,35 @@ fn volumes() -> Vec<Volume> {
             total: d.total_space(),
         })
         .collect()
+}
+
+/// Drive letters of cards that Windows sees but can't read, as with the ext4 cards of some
+/// Linux handhelds.
+#[cfg(windows)]
+pub fn unreadable() -> Vec<String> {
+    use windows_sys::Win32::Foundation::{GetLastError, ERROR_UNRECOGNIZED_VOLUME};
+    use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
+    const REMOVABLE: u32 = 2;
+    // SAFETY: the path ends in a zero, and null pointers are allowed for everything not asked for.
+    unsafe {
+        let drives = GetLogicalDrives();
+        (0..26u8)
+            .filter(|i| drives & (1 << i) != 0)
+            .map(|i| format!("{}:\\", (b'A' + i) as char))
+            .filter(|drive| {
+                let path: Vec<u16> = drive.encode_utf16().chain([0]).collect();
+                let null = std::ptr::null_mut;
+                GetDriveTypeW(path.as_ptr()) == REMOVABLE
+                    && GetVolumeInformationW(path.as_ptr(), null(), 0, null(), null(), null(), null(), 0) == 0
+                    && GetLastError() == ERROR_UNRECOGNIZED_VOLUME
+            })
+            .collect()
+    }
+}
+
+#[cfg(not(windows))]
+pub fn unreadable() -> Vec<String> {
+    vec![]
 }
 
 /// The volume a path is on, to recognise the same card later.
@@ -107,6 +136,8 @@ pub enum State {
     Different,
     TooBig,
     Missing,
+    /// This handheld has no folder for the game's system.
+    NoFolder,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -136,9 +167,9 @@ pub struct Report {
     pub stopped: bool,
 }
 
-pub fn plan(items: Vec<Item>, card: &Path, settings: &Settings) -> Result<Plan> {
+pub fn plan(items: Vec<Item>, card: &Path, layout: &Layout) -> Result<Plan> {
     ensure!(card.is_dir(), "That card or folder isn't available any more");
-    let target = existing(card, &settings.card_folder);
+    let target = layout.root(card);
     let disks = disks();
     let disk = disks
         .iter()
@@ -154,12 +185,9 @@ pub fn plan(items: Vec<Item>, card: &Path, settings: &Settings) -> Result<Plan> 
     let mut taken: HashMap<String, PathBuf> = HashMap::new();
     let mut planned = Vec::new();
     for item in items {
-        let name = settings
-            .system_folders
-            .get(&item.system)
-            .filter(|n| !n.trim().is_empty())
-            .map_or_else(|| safe_file_name(&item.system), |n| safe_file_name(n));
-        let folder = existing(&target, &name);
+        let place = layout.folder(&target, &item.system, &item.path);
+        let supported = place.is_some();
+        let folder = place.unwrap_or_default();
         let mut files = Vec::new();
         for from in sources(&item.path) {
             let base = item.path.parent().unwrap_or(Path::new(""));
@@ -169,6 +197,8 @@ pub fn plan(items: Vec<Item>, card: &Path, settings: &Settings) -> Result<Plan> 
         }
         let state = if files.is_empty() || files.iter().any(|f| !f.0.is_file()) {
             State::Missing
+        } else if !supported {
+            State::NoFolder
         } else if fat32 && files.iter().any(|f| f.2 > FAT32_LIMIT) {
             State::TooBig
         } else {
@@ -214,20 +244,6 @@ pub fn plan(items: Vec<Item>, card: &Path, settings: &Settings) -> Result<Plan> 
     })
 }
 
-/// Reuses a folder that differs only in upper and lower case.
-fn existing(parent: &Path, name: &str) -> PathBuf {
-    let exact = parent.join(name);
-    if exact.exists() {
-        return exact;
-    }
-    fs::read_dir(parent)
-        .into_iter()
-        .flatten()
-        .flatten()
-        .find(|e| e.path().is_dir() && e.file_name().to_string_lossy().eq_ignore_ascii_case(name))
-        .map_or(exact, |e| e.path())
-}
-
 /// The game's file, plus the files it needs, such as the tracks of a disc.
 fn sources(path: &Path) -> Vec<PathBuf> {
     if path.is_dir() {
@@ -270,11 +286,15 @@ pub fn copy(plan: &Plan, replace: bool, job: &Job) -> Result<Report> {
             State::Different if !replace => report.kept.push(item.title.clone()),
             State::TooBig => report.failed.push((
                 item.title.clone(),
-                "it's over 4 GB, which a FAT32 card can't hold; format the card as exFAT".into(),
+                "it's over 4 GB, which a FAT32 card can't hold".into(),
             )),
             State::Missing => report
                 .failed
                 .push((item.title.clone(), "the original file is gone".into())),
+            State::NoFolder => report.failed.push((
+                item.title.clone(),
+                "this handheld has no folder for that system; you can give it one in Settings".into(),
+            )),
             _ => {}
         }
     }
@@ -368,16 +388,17 @@ mod tests {
             label: label.into(),
             total,
         };
-        let six = Handheld {
-            name: "Pocket 6".into(),
+        let one = Handheld {
+            name: "One".into(),
             path: "/e/games".into(),
-            volume: Some(volume("/e", "RP6", 100)),
+            volume: Some(volume("/e", "ONE", 100)),
+            layout: Layout::default(),
         };
-        let at = |v: &[Volume]| find_card(&six, v);
-        assert_eq!(at(&[volume("/e", "RP6", 100)]), Some("/e/games".into()));
-        assert_eq!(at(&[volume("/e", "DUO", 200)]), None, "the other card in the same slot");
+        let at = |v: &[Volume]| find_card(&one, v);
+        assert_eq!(at(&[volume("/e", "ONE", 100)]), Some("/e/games".into()));
+        assert_eq!(at(&[volume("/e", "TWO", 200)]), None, "the other card in the same slot");
         assert_eq!(
-            at(&[volume("/e", "DUO", 200), volume("/f", "RP6", 100)]),
+            at(&[volume("/e", "TWO", 200), volume("/f", "ONE", 100)]),
             Some("/f/games".into())
         );
         assert_eq!(at(&[]), None);

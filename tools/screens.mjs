@@ -1,5 +1,6 @@
 // Pictures of the real screens, filled with made-up games.
 // Usage: npm run dev, then: node tools/screens.mjs <folder>
+import { readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 const { chromium } = createRequire(import.meta.url)("playwright");
 
@@ -23,12 +24,13 @@ const games = Array.from({ length: 712 }, (_, i) => {
   };
 }).sort((a, b) => a.title.localeCompare(b.title));
 const settings = {
-  rom_folders: ["D:\\Games"], output_folder: "C:\\Users\\you\\Documents\\Patched games", card_folder: "Roms", system_folders: {},
-  handhelds: [{ name: "Handheld A", path: "F:\\" }, { name: "Handheld B", path: "G:\\" }], account: { name: "player", ulid: "" }, setup_done: true,
+  rom_folders: ["D:\\Games"], output_folder: "C:\\Users\\you\\Documents\\Patched games",
+  handhelds: [{ name: "Handheld A", path: "F:\\", layout: { preset: "android", root: null, folders: {} } }, { name: "Handheld B", path: "G:\\", layout: { preset: "onion", root: null, folders: {} } }], account: { name: "player", ulid: "" }, setup_done: true,
 };
 const patch = (n, kind, language, game_title, name) =>
-  ({ system: "snes", game_id: n, game_title, md5: `m${n}${language}`, name, url: "", kind, language, made: false });
+  ({ system: "snes", game_id: n, game_title, md5: `m${n}${language}`, name, url: "", file: `${n}-${name.split(" (")[0].replaceAll(" ", "")}.zip`, kind, language, made: false });
 const data = {
+  layouts: JSON.parse(readFileSync("crates/core/src/layouts.json", "utf8")),
   games, systems, settings,
   patches: [
     patch(1, "translation", "French", "Amber Trail", "Amber Trail (Europe) (Fr) (v1.1).sfc"),
@@ -44,7 +46,7 @@ function fakeBackend({ data, first }) {
   let next = 1, progress = [];
   const snapshot = () => ({
     settings: { ...data.settings, ...(first ? { setup_done: false, rom_folders: [], handhelds: [] } : {}) },
-    has_key: !first, systems: data.systems, games: data.games, problems: [],
+    has_key: !first, systems: data.systems, layouts: data.layouts, games: data.games, problems: [],
   });
   const emit = (payload) => progress.forEach((id) => callbacks[id]?.({ event: "progress", id, payload }));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -53,6 +55,7 @@ function fakeBackend({ data, first }) {
     start: snapshot, scan_games: snapshot, check_patches: () => data.games, stop: () => null,
     patches: () => data.patches, search_hacks: () => data.hacks, connected: () => ["F:\\", null],
     drives: () => [{ path: "F:\\", name: "SD CARD", total: 256e9, free: 101e9, removable: true }],
+    unreadable_cards: () => data.blocked ?? [], card_layout: () => null,
     preview: ({ ids }) => ({ free: 101e9, items: ids.map((id, i) => ({ id, title: data.games.find((g) => g.id === id).title,
       folder: "Roms\\snes", size: 4e6, state: i % 9 === 8 ? "same" : i === 3 ? "different" : "new" })) }),
     send: async ({ patch }) => {
@@ -108,6 +111,16 @@ for (const [size, w, h, scheme] of [["desktop", 1120, 760, "light"], ["handheld"
   await shot(`${size}-6-hacks`);
   await page.getByRole("button", { name: "Settings" }).click();
   await shot(`${size}-7-settings`);
+  await page.getByText("Folders on the card").nth(1).click();
+  await shot(`${size}-8-folders`);
+  await page.getByRole("button", { name: "Add handheld" }).click();
+  await page.getByRole("radio").first().check();
+  await page.getByLabel("What does it run?").scrollIntoViewIfNeeded();
+  await shot(`${size}-9-add-handheld`);
+  await page.getByText("Open source licences").click();
+  await page.waitForTimeout(200);
+  await page.getByText("Open source licences").scrollIntoViewIfNeeded();
+  await shot(`${size}-10-about`);
   const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
   if (wide) errors.push(`${size}: the page scrolls sideways`);
   await page.close();
