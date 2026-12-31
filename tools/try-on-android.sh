@@ -30,7 +30,9 @@ see() {
 
 timeout 120 adb wait-for-device || { echo "The emulator did not start"; exit 1; }
 timeout 240 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || exit 1
-adb shell wm size "$3"; adb shell wm density "$4"
+# Right after starting, Android can still put its own size back.
+for _ in 1 2 3; do adb shell wm size "$3"; adb shell wm density "$4"; sleep 5; done
+adb shell wm size | tee /dev/stderr | grep -q "Override size: $3" || { echo "The screen size wasn't set"; exit 1; }
 adb shell settings put system accelerometer_rotation 0
 adb install "$apk" || exit 1
 # Made-up games: the right shape, but only noise inside.
@@ -72,5 +74,6 @@ cmp "$out/before.txt" "$out/after.txt" && echo "ok: originals unchanged" || fail
 see "Buttons"
 adb logcat -d > "$out/logcat.txt"
 grep -E "FATAL|AndroidRuntime: |CONSOLE" "$out/logcat.txt" | head -30
+adb shell dumpsys package $app | grep -q "versionName=0\." && echo "ok: version" || { echo "MISSING: version 0.x"; failed=1; }
 adb shell pidof $app || { echo "The app closed by itself"; failed=1; }
 exit $failed

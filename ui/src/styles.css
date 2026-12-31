@@ -1164,6 +1164,9 @@ nav .cap {
 .nogap .browse > header > .search + select {
   margin-left: auto;
 }
+.nogap .browse > header > select + select {
+  margin-left: 16px;
+}
 .nogap nav .arrow {
   margin-right: 10px;
 }
