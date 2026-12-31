@@ -116,7 +116,7 @@ jobs:
           key: emulator-${{ github.run_id }}-${{ github.run_attempt }}
 
   handheld:
-    name: Try it on Android ${{ matrix.sdk }}, ${{ matrix.size }}
+    name: Try it on Android ${{ matrix.sdk }}, ${{ matrix.two && format('two screens, {0}', matrix.two) || matrix.size }}
     needs: android
     strategy:
       fail-fast: false
@@ -125,6 +125,11 @@ jobs:
           - { sdk: 28, size: 640x480, dpi: 240 }
           - { sdk: 30, size: 720x720, dpi: 280 }
           - { sdk: 36, size: 1920x1080, dpi: 400 }
+          # Two screens. Some systems show an app there as a presentation, others only as an activity.
+          - { sdk: 28, size: 1920x1080, dpi: 400, two: presentation }
+          - { sdk: 30, size: 1920x1080, dpi: 400, two: activity }
+          - { sdk: 36, size: 1920x1080, dpi: 400, two: presentation }
+          - { sdk: 36, size: 1920x1080, dpi: 400, two: activity }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -148,9 +153,9 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd handheld -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
       - name: Use the app with its buttons
-        run: timeout 600 tools/try-on-android.sh emulator/*.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }}
+        run: timeout 600 tools/${{ matrix.two && 'try-two-screens.sh' || 'try-on-android.sh' }} emulator/*.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }} ${{ matrix.two }}
       - if: failure() || contains(github.event.head_commit.message, '[pictures]')
         uses: actions/upload-artifact@v7
         with:
-          name: handheld-${{ matrix.sdk }}
+          name: handheld-${{ matrix.sdk }}${{ matrix.two && format('-{0}', matrix.two) }}
           path: /tmp/seen

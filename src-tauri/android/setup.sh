@@ -25,7 +25,14 @@ if "MANAGE_EXTERNAL_STORAGE" not in text:
     packages = [p for e in emulators for p in e.get("android", [])]
     add('    <!-- AndroidTV support -->\n    <uses-feature',
         "    <queries>\n" + "".join(f'        <package android:name="{p}" />\n' for p in packages) + "    </queries>\n\n")
+    # The second screen of handhelds that have two, see Second.kt.
+    add('    <!-- AndroidTV support -->\n    <uses-feature', '    <uses-permission android:name="android.permission.REORDER_TASKS" />\n\n')
+    add("    </application>",
+        '        <activity android:name=".SecondActivity" android:exported="false" android:excludeFromRecents="true"\n'
+        '            android:taskAffinity="io.github.lexpaje.tassei.second" android:resizeableActivity="true"\n'
+        '            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|locale|smallestScreenSize|screenLayout|uiMode|density|navigation" />\n')
     open(path, "w").write(text)
 PY
 grep -q 'android:allowBackup="false"' "$app/src/main/AndroidManifest.xml"
+grep -q 'android:name=".SecondActivity"' "$app/src/main/AndroidManifest.xml"
 grep -q '<package android:name="com.retroarch" />' "$app/src/main/AndroidManifest.xml"

@@ -67,8 +67,8 @@ export function Mine() {
   const at: Chosen = chosen ?? { game: played.find((g) => g.game_id === last?.game_id) ?? played[0], badge: last ? { ...last } : null };
   const choose = (c: Chosen) => setChosen(c);
   const openIt = (c: Chosen) => (choose(c), setOpen(true), usingButtons() && enterPage());
-  const shelf = !device ? SHELF : look.solo ? 6 : 5;
-  const n = look.name === "win fhd" ? 14 : look.name === "win" ? 9 : 7;
+  const shelf = !device ? SHELF : look.solo ? 6 : look.bars ? 8 : 5;
+  const n = look.name === "win fhd" ? 14 : look.name === "and duo1" ? 12 : look.name === "win" ? 9 : 7;
   const earned = played.reduce((sum, g) => sum + g.earned, 0);
   return (
     <>

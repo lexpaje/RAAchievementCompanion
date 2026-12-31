@@ -1,4 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
+import { onSecond, second, typing } from "./second";
 
 /** The Android half of the app, in src-tauri/android/Device.kt. Missing on a computer. */
 interface Device {
@@ -8,6 +9,12 @@ interface Device {
   installed(packages: string): string;
   askForCores(app: string): void;
   cores(app: string): string;
+  /** Whether there is another screen to use, now. */
+  hasSecond?(): boolean;
+  /** Asks for the other screen. The answer is window.__second.open, once it is there. */
+  second?(on: boolean): void;
+  /** A text field on the second screen needs the keyboard. */
+  typing?(on: boolean): void;
 }
 declare global {
   interface Window {
@@ -23,6 +30,9 @@ export type Hint = [button: string, does: string];
 
 export const device = window.AndroidDevice;
 const { classList } = document.documentElement;
+/** Every page there is: this one, and the one on a second screen. */
+const docs = () => (second() ? [document, second()!.doc] : [document]);
+const usesButtons = (yes: boolean) => docs().forEach((d) => d.documentElement.classList.toggle("pad", yes));
 export const usingButtons = () => classList.contains("pad");
 
 const SWAP = "swap-a-b";
@@ -40,17 +50,21 @@ export interface Look {
   /** Shorter words, for handhelds. */
   brief: boolean;
   name: string;
+  /** Room for the bars in the list. */
+  bars: boolean;
 }
 const measure = (): Look => {
   const [w, h] = [innerWidth, innerHeight];
   if (device) {
+    // The whole screen is for the list; the page is on the other one.
+    if (second()) return { solo: false, wide: false, brief: true, name: w < 800 ? "and sm duo1" : "and duo1", bars: w >= 800 };
     // Side by side, the menu and the filters need this much.
     const solo = w < 940;
-    return { solo, wide: solo && w > h * 1.2, brief: true, name: solo ? "and sm" : "and p6" };
+    return { solo, wide: solo && w > h * 1.2, brief: true, name: solo ? "and sm" : "and p6", bars: false };
   }
   const solo = w < 940;
   const size = w >= 1500 ? " fhd" : w < 1200 ? " nar" : "";
-  return { solo, wide: w >= 1500, brief: false, name: `win${size}` };
+  return { solo, wide: w >= 1500, brief: false, name: `win${size}`, bars: true };
 };
 let now = measure();
 const remeasure = () => {
@@ -65,9 +79,16 @@ const onResize = (f: () => void) => {
     f();
   };
   addEventListener("resize", look);
-  return () => removeEventListener("resize", look);
+  const off = onSecond(look);
+  return () => (removeEventListener("resize", look), off());
 };
 export const useLook = () => useSyncExternalStore(onResize, () => now);
+/** The same for the page, which can have a screen of its own. */
+export function usePageLook(): Look {
+  const look = useLook();
+  const other = useSyncExternalStore(onSecond, second);
+  return other ? { solo: true, wide: other.wide, brief: true, name: "and sm", bars: false } : look;
+}
 
 /* ---- where the focus is ---- */
 
@@ -89,18 +110,41 @@ export const useFocus = () =>
     () => focus,
   );
 
-function noticeFocus() {
-  const e = document.activeElement as HTMLElement | null;
-  const page = e?.closest(".page");
-  if (!e || e === document.body) return;
+/** With two screens each has a focus of its own, and Android gives only one of them the real one. So mark ours. */
+function mark(e: HTMLElement | null) {
+  for (const d of docs()) {
+    d.querySelectorAll("[data-at]").forEach((x) => x !== e && x.removeAttribute("data-at"));
+    if (second() && e && d !== e.ownerDocument) (d.activeElement as HTMLElement | null)?.blur();
+  }
+  if (second()) e?.setAttribute("data-at", "");
+}
+/** Gives a control the focus, also on a screen that Android isn't looking at. */
+export function put(e: HTMLElement | null | undefined, options?: FocusOptions) {
+  if (!e) return;
+  e.focus(options);
+  if (second() && !e.ownerDocument.hasFocus()) e.dispatchEvent(new FocusEvent("focusin", { bubbles: true }));
+}
+/** What the buttons act on. */
+const active = () => (second() && !dialog() && focus.zone === "page" ? second()!.doc : document).activeElement as HTMLElement | null;
+
+const setGo = (yes: boolean) =>
+  docs().forEach(({ documentElement: { dataset } }) => {
+    if (yes) dataset.go = "";
+    else delete dataset.go;
+  });
+function noticeFocus(event: Event) {
+  const e = event.target as HTMLElement | null;
+  if (!e || !e.closest || e === e.ownerDocument.body) return;
+  mark(e);
+  if (!e.matches("input")) typing(false);
+  const page = e.closest(".page");
   if (!page) {
-    delete document.documentElement.dataset.go;
+    setGo(false);
     return setFocus({ zone: "list", a: e.dataset.says ?? "Open" });
   }
   // On a version, A already does what the big button does.
   const go = e.matches(".go, .opt[data-go]") && page.querySelector<HTMLElement>(".go");
-  if (go) document.documentElement.dataset.go = "";
-  else delete document.documentElement.dataset.go;
+  setGo(!!go);
   setFocus({
     zone: "page",
     a: go ? (go.dataset.says ?? "Choose") : e.matches(".opt") ? "Choose" : e.matches(".strip") ? "See all" : e.matches("[data-reach]") ? "" : "Open",
@@ -111,26 +155,59 @@ function noticeFocus() {
 
 export function startDevice() {
   // The focus shows only to people who use keys or buttons.
-  addEventListener("keydown", (e) => (e.key === "Tab" || e.key.startsWith("Arrow")) && classList.add("pad"), true);
-  addEventListener("pointerdown", () => classList.remove("pad"), true);
-  addEventListener("focusin", noticeFocus);
-  addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && !document.querySelector("dialog[open]") && run("b")) e.preventDefault();
+  listen(window);
+  onSecond(() => {
+    const other = second();
+    if (!other) return refocus();
+    // What was in the page is on the other screen now, so the focus has to follow it.
+    listen(other.win);
+    usesButtons(usingButtons());
+    refocus();
   });
   if (!device) return;
   if (!hasGap()) classList.add("nogap");
   fit();
   addEventListener("orientationchange", fit);
   window.__pad = (button) => {
-    classList.add("pad");
+    usesButtons(true);
     const used = press(button);
     // Something always has the focus, so the next button does something.
     setTimeout(settle, 80);
     return used;
   };
   // Handhelds are held by their buttons, so show where they are from the start and after every change.
-  classList.add("pad");
+  usesButtons(true);
+  if (usesSecond()) device.second?.(true);
   setInterval(() => usingButtons() && settle(), 400);
+}
+
+const ONE = "one-screen";
+/** Some people keep the other screen for something else. */
+export const usesSecond = () => localStorage.getItem(ONE) === null;
+export function chooseSecond(yes: boolean) {
+  if (yes) localStorage.removeItem(ONE);
+  else localStorage.setItem(ONE, "yes");
+  device?.second?.(yes);
+}
+
+function listen(win: Window) {
+  win.addEventListener("keydown", (e) => (e.key === "Tab" || e.key.startsWith("Arrow")) && usesButtons(true), true);
+  win.addEventListener(
+    "pointerdown",
+    (e) => {
+      usesButtons(false);
+      if (win === window) return;
+      // A touch there means the buttons go on from there.
+      const at = (e.target as HTMLElement).closest<HTMLElement>("button, input, select, summary");
+      if (at) put(at);
+      typing(!!at && at.matches("input"));
+    },
+    true,
+  );
+  win.addEventListener("focusin", noticeFocus);
+  win.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !document.querySelector("dialog[open]") && run("b")) e.preventDefault();
+  });
 }
 
 /** Handhelds with an old Android have a browser part that ignores gaps between boxes in a line. */
@@ -192,20 +269,25 @@ function run(key: Key): boolean {
 /** The part of the page that buttons can reach: the newest open dialog, or everything. */
 const dialog = () => [...document.querySelectorAll<HTMLDialogElement>("dialog[open]")].pop();
 const reachable = (inside?: string) =>
-  [...((dialog() ?? document) as ParentNode).querySelectorAll<HTMLElement>("button, input, select, summary, [data-reach]")].filter(
+  (dialog() ? [dialog()!] : docs()).flatMap((d) => [...d.querySelectorAll<HTMLElement>("button, input, select, summary, [data-reach]")]).filter(
     (e) => e.offsetParent && !e.matches(":disabled, .hints *, .bk, nav *") && (!inside || dialog() || e.closest(inside)),
   );
 
 export function press(button: Button): boolean {
   if (swapped()) button = button === "a" ? "b" : button === "b" ? "a" : button;
-  const at = document.activeElement as HTMLElement | null;
+  const at = active();
   switch (button) {
     case "a": {
-      if (!at || at === document.body) return start();
+      if (!at || at.tagName === "BODY") return start();
       const go = at.matches(".opt[data-go]") && at.closest(".page")?.querySelector<HTMLButtonElement>(".go:not(:disabled)");
       if (go) go.click();
-      else if (at instanceof HTMLSelectElement) at.showPicker ? at.showPicker() : next(at);
-      else at.click();
+      else if (at.tagName === "SELECT") {
+        const list = at as HTMLSelectElement;
+        "showPicker" in list && !second() ? list.showPicker() : next(list);
+      } else {
+        at.click();
+        if (at.matches("input") && at.ownerDocument !== document) typing(true);
+      }
       return true;
     }
     case "b":
@@ -235,7 +317,7 @@ function next(select: HTMLSelectElement) {
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
-const settle = () => void (reachable().includes(document.activeElement as HTMLElement) || start());
+const settle = () => void (reachable().includes(active()!) || start());
 
 export function focusPage(): boolean {
   const items = reachable(".page");
@@ -246,13 +328,13 @@ export function focusPage(): boolean {
     // A text field would bring up the keyboard.
     items.find((e) => !e.matches("input")) ??
     items[0];
-  first?.focus();
+  put(first);
   return !!first;
 }
 export function focusList(): boolean {
   const items = reachable(".left");
   const first = items.find((e) => e.matches(".row.on, .bds .on, .shelf .on")) ?? items.find((e) => e.matches(".go, .row")) ?? items[0];
-  first?.focus();
+  put(first);
   return !!first;
 }
 function start(): boolean {
@@ -265,7 +347,7 @@ function turn(by: number): boolean {
   const menu = [...document.querySelectorAll<HTMLElement>("nav button[data-view]")];
   const at = menu.findIndex((b) => b.hasAttribute("aria-current"));
   if (at < 0) return false;
-  (document.activeElement as HTMLElement | null)?.blur();
+  active()?.blur();
   setFocus({ zone: "list", a: "Open" });
   menu[(at + by + menu.length) % menu.length].click();
   return true;
@@ -273,7 +355,7 @@ function turn(by: number): boolean {
 
 /** Moves to the nearest control in a direction, as a D-pad user expects. */
 function move(to: Direction): boolean {
-  const at = document.activeElement as HTMLElement | null;
+  const at = active();
   if (!at || !reachable().includes(at)) return start();
   // The game list draws only the rows in view, so it moves by itself.
   const key = { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" }[to];
@@ -305,6 +387,8 @@ function move(to: Direction): boolean {
     }
   }
   if (!best) {
+    if (second() && to === "down" && !inPage) return focusPage();
+    if (second() && to === "up" && inPage) return focusList();
     if (to === "right" && !inPage) return focusPage();
     if (to === "left" && inPage) return !now.solo && focusList();
     return false;
@@ -312,7 +396,7 @@ function move(to: Direction): boolean {
   // Coming back to the list lands on the chosen game.
   const chosen = best.closest(".rows")?.querySelector<HTMLElement>(".row.on");
   if (chosen) best = chosen;
-  best.focus();
+  put(best);
   best.scrollIntoView({ block: "nearest" });
   return true;
 }

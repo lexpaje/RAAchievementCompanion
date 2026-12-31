@@ -5,7 +5,7 @@ import type { Card, FlowControl } from "./flow";
 import type { Info, Scores } from "./model";
 
 export type View = "games" | "discover" | "popular" | "mine" | "settings";
-export type Setting = "folder" | "account" | "add" | "emus" | "buttons" | "intro" | "about" | `hand:${string}`;
+export type Setting = "folder" | "account" | "add" | "emus" | "buttons" | "screens" | "intro" | "about" | `hand:${string}`;
 
 /** What every screen can see and do. */
 export interface App {

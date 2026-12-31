@@ -12,10 +12,21 @@ import androidx.core.view.WindowInsetsControllerCompat
 class MainActivity : TauriActivity() {
   override fun onCreate(savedInstanceState: Bundle?) {
     enableEdgeToEdge()
+    Second.onlyActivities = intent.getBooleanExtra("only_activities", false)
     super.onCreate(savedInstanceState)
   }
 
   override fun onWebViewCreate(webView: WebView) = Device.attach(this, webView)
+
+  override fun onStart() {
+    super.onStart()
+    Second.start()
+  }
+
+  override fun onStop() {
+    Second.stop()
+    super.onStop()
+  }
 
   override fun onDestroy() {
     Device.detach(this)

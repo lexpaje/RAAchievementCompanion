@@ -1,6 +1,6 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import { enterPage, useLook } from "./device";
+import { enterPage, put, useLook } from "./device";
 import { Cells } from "./kit";
 
 /** A long list of rows with headings between them. Arrow keys (and a D-pad) move between the rows. */
@@ -63,7 +63,7 @@ export function List<T>(props: {
     rows.scrollToIndex(to);
     const focus = (tries: number) => {
       const row = box.current?.querySelector<HTMLElement>(`[data-row="${to}"]`);
-      if (row) row.focus({ preventScroll: true });
+      if (row) put(row, { preventScroll: true });
       else if (tries) requestAnimationFrame(() => focus(tries - 1));
     };
     focus(10);

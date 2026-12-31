@@ -2,7 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { api, count, day, size, type Achievement, type Game, type Offer, type Plan } from "./api";
 import { useAchievements, useApp } from "./context";
-import { device, refocus, useLook, type Hint } from "./device";
+import { device, refocus, usePageLook, type Hint } from "./device";
 import { EmulatorsFor, PlayRow } from "./Emulators";
 import { FlowPage, sentence } from "./flow";
 import type { Panel } from "./Games";
@@ -137,7 +137,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
   const { game: g, onPanel, picked, setPicked } = props;
   const app = useApp();
   const { state, scores, hand, flow, isOn } = app;
-  const look = useLook();
+  const look = usePageLook();
   const info = app.info.get(g.id)!;
   const { offers } = info;
   const score = scoreOf(g, scores);

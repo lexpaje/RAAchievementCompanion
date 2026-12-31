@@ -1,6 +1,7 @@
 // Pictures of the real screens, filled with made-up games.
 // Usage: npm run dev, then: node tools/screens.mjs <folder>
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { createRequire } from "node:module";
 const { drawnCover, drawnBadge } = await (async () => {
   const { covers, badges } = await import("../ui/src/drawings.ts");
@@ -50,7 +51,15 @@ const copy = (o) => {
   return { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: `${o.title} v1.2 (by Someone)`, file: `${o.title}.zip` };
 };
 games.push(...offers.filter((o) => o.original === can[8].game_id || o.name === "Remix 3" && o.original || o.name === "Remix 4" && o.original).map(copy));
+// From a server, because a test browser can't stand in for one in a window that a page opened.
+const pictures = createServer((ask, answer) => {
+  const n = Number(/(\d+)\.png/.exec(ask.url)?.[1] ?? 0);
+  answer.setHeader("content-type", "image/svg+xml");
+  answer.end(ask.url.includes("Badge") ? drawnBadge(n) : drawnCover(n));
+}).listen(0);
+const at = `http://localhost:${pictures.address().port}`;
 const data = {
+  pictures: at,
   layouts: JSON.parse(readFileSync("crates/core/src/layouts.json", "utf8")),
   games, systems, settings, offers,
   emulators: [
@@ -81,6 +90,9 @@ function fakeBackend({ data, first, here }) {
     let allowed = false;
     window.AndroidDevice = { canReadFiles: () => allowed, askForFiles: () => (allowed = true),
       drives: () => JSON.stringify([{ name: "Internal storage", path: "/storage/emulated/0" }, { name: "SD card", path: "/storage/1A2B-3C4D" }]),
+      hasSecond: () => here === "duo", typing: () => {},
+      // Android shows the window at this size, in its own pixels.
+      second: (on) => here === "duo" && setTimeout(() => (on ? window.__second.open(1240, 1080) : window.__second.close())),
       installed: () => JSON.stringify({ "com.retroarch.aarch64": "1.22.2", "it.dbtecno.pizzaboypro": "6.1" }), askForCores: () => {}, cores: () => "" };
   }
   const emit = (payload) => progress.forEach((id) => callbacks[id]?.({ event: "progress", id, payload }));
@@ -129,7 +141,7 @@ function fakeBackend({ data, first, here }) {
   };
   window.__TAURI_INTERNALS__ = {
     invoke: async (name, args) => commands[name]?.(args) ?? null,
-    convertFileSrc: (path, scheme) => `/${scheme}/${path}`,
+    convertFileSrc: (path) => `${data.pictures}/${path}`,
     transformCallback: (f) => ((callbacks[next] = f), next++),
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
@@ -137,17 +149,11 @@ function fakeBackend({ data, first, here }) {
 
 const browser = await chromium.launch();
 const errors = [];
-const drawings = async (page) => {
-  const number = (r) => Number(/(\d+)\.png/.exec(r.request().url())[1]);
-  await page.route("**/Badge/*", (r) => r.fulfill({ body: drawnBadge(number(r)), contentType: "image/svg+xml" }));
-  await page.route("**/Images/*", (r) => r.fulfill({ body: drawnCover(number(r)), contentType: "image/svg+xml" }));
-};
 const open = async (w, h, first = false) => {
   const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
   page.setDefaultTimeout(5000);
   page.on("pageerror", (e) => (console.error(e.message), errors.push(e.message)));
   page.on("console", (m) => m.type() === "error" && (console.error(m.text()), errors.push(m.text())));
-  await drawings(page);
   await page.addInitScript(fakeBackend, { data, first });
   await page.goto("http://localhost:5173");
   await page.waitForTimeout(500);
@@ -306,15 +312,54 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await intro.page.close();
 }
 
+/** What only happens with two screens: the focus crosses over, touch leads the way, and one screen can go away. */
+async function twoScreens({ page, other, pad }) {
+  const check = (ok, what) => ok || errors.push(`android-duo: ${what}`);
+  const at = (p) => p.evaluate(() => document.querySelector("[data-at]")?.textContent ?? "");
+  await pad("l1", "l1", "l1", "l1");
+  await page.waitForTimeout(500);
+  await pad("right");
+  check((await at(other)) && !(await at(page)), "right doesn't go to the page");
+  await pad("left");
+  check((await at(page)) && !(await at(other)), "left doesn't go back to the list");
+  // The first game has several versions.
+  await page.locator(".rows").evaluate((e) => (e.scrollTop = 0));
+  await page.waitForTimeout(200);
+  await page.locator(".row").first().tap();
+  // Touch on the page, then go on with the buttons from there.
+  const opt = other.getByRole("radio").nth(1);
+  await opt.tap();
+  await page.waitForTimeout(150);
+  check((await opt.getAttribute("aria-checked")) === "true", "touch doesn't choose a version");
+  const rows = await page.locator(".row.on").textContent();
+  await pad("down");
+  check((await at(other)) && rows === (await page.locator(".row.on").textContent()), "after a touch the buttons work on the other screen");
+  await pad("b");
+  await page.locator(".row").nth(2).tap();
+  await page.waitForTimeout(300);
+  check((await other.locator("h1").textContent()) === (await page.locator(".row.on .nm b").textContent()), "a touched game doesn't open on the second screen");
+  // The screen goes away: the page comes back beside the list.
+  await page.evaluate(() => window.__second.close());
+  await page.waitForTimeout(300);
+  check(await page.locator(".left").isVisible(), "the list is gone without the second screen");
+  await pad("a");
+  check(await page.locator(".page").isVisible(), "the page didn't come back to the first screen");
+  await pad("b");
+  const back = page.waitForEvent("popup");
+  await page.evaluate(() => window.__second.open(1240, 1080));
+  const again = await back;
+  await page.waitForTimeout(600);
+  check((await again.locator(".page").count()) === 1 && !(await page.locator(".page").count()), "the second screen doesn't come back");
+}
+
 // The app on a handheld, used with its buttons only. Sizes are what Android reports, with the density.
-for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-small", 427, 320, 1.5], ["android-square", 411, 411, 1.75], ["android-duo-one", 827, 720, 1.5], ["android-old", 427, 320, 1.5]].filter(([s]) => !only || only === s)) {
+for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-wide", 768, 432, 2.5], ["android-small", 427, 320, 1.5], ["android-square", 411, 411, 1.75], ["android-duo-one", 827, 720, 1.5], ["android-old", 427, 320, 1.5]].filter(([s]) => !only || only === s)) {
   const context = async (first) => {
     const c = await browser.newContext({ viewport: { width: w, height: h }, screen: { width: w, height: h }, deviceScaleFactor: density, isMobile: true, hasTouch: true });
     const page = await c.newPage();
     page.setDefaultTimeout(5000);
     page.on("pageerror", (e) => (console.error(e.message), errors.push(e.message)));
-    await drawings(page);
-    await page.addInitScript(fakeBackend, { data, first, here: true });
+    await page.addInitScript(fakeBackend, { data, first, here: size === "android-duo" ? "duo" : true });
     // Old browser parts refuse these selectors, and the whole screen fails with them.
     if (size === "android-old")
       await page.addInitScript(() => {
@@ -330,7 +375,14 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
           };
         }
       });
+    const opens = size === "android-duo" && page.waitForEvent("popup");
     await page.goto("http://localhost:5173");
+    const other = opens && (await opens);
+    if (other) {
+      other.setDefaultTimeout(5000);
+      other.on("pageerror", (e) => (console.error(e.message), errors.push(e.message)));
+      await other.setViewportSize({ width: 708, height: 617 });
+    }
     // An old browser part, without gaps between boxes in a line.
     if (size === "android-old") await page.evaluate(() => (document.documentElement.classList.add("nogap")));
     await page.waitForTimeout(500);
@@ -346,20 +398,25 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
           }),
         ))
           errors.push(`${name}: text without a box in ${loose}`);
+      if (other) await page.bringToFront();
       await page.screenshot({ path: `${out}/${size}-${name}.png` });
-      if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) errors.push(`${size}-${name} scrolls sideways`);
-      for (const t of await crossed(page)) errors.push(`${size}-${name}: "${t}" runs into a progress bar`);
+      if (other) await other.bringToFront(), await other.screenshot({ path: `${out}/${size}-${name}-page.png`, timeout: 5000 }), await page.bringToFront();
+      for (const p of other ? [page, other] : [page]) {
+        if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) errors.push(`${size}-${name} scrolls sideways`);
+        for (const t of await crossed(p)) errors.push(`${size}-${name}: "${t}" runs into a progress bar`);
+      }
     };
     const pad = async (...buttons) => {
       for (const b of buttons) await page.evaluate((b) => window.__pad(b), b), await page.waitForTimeout(120);
     };
     const see = async (text) => {
-      if (!(await page.getByText(text).first().isVisible().catch(() => false))) errors.push(`${size}: "${text}" isn't there`);
+      const there = async (p) => p.getByText(text).first().isVisible().catch(() => false);
+      if (!(await there(page)) && !(other && (await there(other)))) errors.push(`${size}: "${text}" isn't there`);
     };
-    return { page, shot, pad, see };
+    return { page, other, shot, pad, see };
   };
-  const { page, shot, pad, see } = await context(false);
-  const solo = size !== "android-wide";
+  const { page, other, shot, pad, see } = await context(false);
+  const solo = size !== "android-wide" && size !== "android-duo";
   await shot("01-games");
   await pad("a");
   await page.waitForTimeout(700);
@@ -437,6 +494,7 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await shot("20-retroarch-down");
   await pad("b", "b");
   await see("Introduction");
+  if (other) await twoScreens({ page, other, pad });
   await page.close();
 
   const start = await context(true);
@@ -462,6 +520,7 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await start.page.close();
 }
 await browser.close();
+pictures.close();
 if (errors.length) {
   console.error(errors);
   process.exit(1);

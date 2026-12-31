@@ -2,7 +2,7 @@ import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "
 import { count, type Game, type Kind, type Offer } from "./api";
 import { Nav } from "./App";
 import { useAchievements, useApp } from "./context";
-import { device, enterPage, leavePage, useFocus, useKeys, useLook, usingButtons } from "./device";
+import { device, enterPage, leavePage, useFocus, useKeys, useLook, usePageLook, usingButtons } from "./device";
 import { EmulatorsFor, PlayRow } from "./Emulators";
 import { FlowPage } from "./flow";
 import { ChooseHand, Next, Strip } from "./GamePage";
@@ -264,7 +264,7 @@ export function Discover({ band }: { band: ReactNode }) {
 
 function HackPage({ hack: { offer: o, from, copy, state }, onPanel }: { hack: Hack; onPanel: (p: Panel) => void }) {
   const { hand, card, flow, showGame, goSetting, scan, scanning, setOpen } = useApp();
-  const look = useLook();
+  const look = usePageLook();
   const all = useAchievements(o.game_id, 0);
   const rows = (
     <>

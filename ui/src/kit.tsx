@@ -1,9 +1,11 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import { picture, type Achievement, type Kind } from "./api";
 import { badges, covers, icons, star } from "./drawings";
 import { gear } from "./gear";
-import { device, Hints, plainButtons, swapped, useFocus, useLook, type Hint } from "./device";
+import { device, Hints, plainButtons, swapped, useFocus, useLook, usePageLook, type Hint } from "./device";
 import { kinds, kindSays, ownKinds, type Group, type Score } from "./model";
+import { onSecond, second } from "./second";
 
 /** What stands in columns inside a button. Old browser parts need a box around it, with the button's own columns. */
 export const Cells = ({ children }: { children: ReactNode }) => (plainButtons ? <span className="cells">{children}</span> : <>{children}</>);
@@ -62,6 +64,9 @@ export const Badge = ({ of: a, on }: { of: Pick<Achievement, "badge"> | null; on
   <span className={on ? "bd" : "bd off"}>{a && <img src={picture(`/Badge/${a.badge}.png`)} alt="" loading="lazy" />}</span>
 );
 
+/** The window that something is drawn in, as the page can be on a second screen. */
+const viewOf = (e: Element) => e.ownerDocument.defaultView as Window & typeof globalThis;
+
 const LOOP = 1600;
 /** The pixel star of a mastered game. It twinkles only while it can be seen. */
 export function Star({ nth = 0 }: { nth?: number }) {
@@ -71,7 +76,7 @@ export function Star({ nth = 0 }: { nth?: number }) {
   useEffect(() => {
     let inView = false;
     const look = () => setFrom((f) => (inView && !document.hidden ? (f ?? (performance.now() - nth * 350) % LOOP) : null));
-    const watch = new IntersectionObserver((e) => ((inView = e[e.length - 1].isIntersecting), look()));
+    const watch = new (viewOf(box.current!).IntersectionObserver)((e) => ((inView = e[e.length - 1].isIntersecting), look()));
     watch.observe(box.current!);
     document.addEventListener("visibilitychange", look);
     return () => (watch.disconnect(), document.removeEventListener("visibilitychange", look));
@@ -200,14 +205,14 @@ export const Head = (props: { icon: string | null; title: string; children: Reac
 
 /* ---- the two halves ---- */
 
-const Pages = createContext<{ hints: Hint[]; setHints: (h: Hint[]) => void }>({ hints: [], setHints() {} });
+const Pages = createContext<{ hints: Hint[]; setHints: (h: Hint[]) => void; className: string }>({ hints: [], setHints() {}, className: "" });
 
-/** The list on the left, the page on the right; small screens show one of them. */
+/** The list on the left, the page on the right; small screens show one of them, and two screens one each. */
 export function Halves(props: { open: boolean; children: ReactNode; className?: string }) {
   const look = useLook();
   const [hints, setHints] = useState<Hint[]>([]);
   return (
-    <Pages.Provider value={{ hints, setHints }}>
+    <Pages.Provider value={{ hints, setHints, className: props.className ?? "" }}>
       <div className={`scr ${look.name}${look.solo ? " solo" : ""}${props.open ? " open" : ""} ${props.className ?? ""}`}>{props.children}</div>
     </Pages.Provider>
   );
@@ -233,10 +238,12 @@ export function Page(props: {
   /** One column, also where there is room for two. */
   tall?: boolean;
 }) {
-  const look = useLook();
-  const { solo } = look;
+  const look = usePageLook();
+  const other = useSyncExternalStore(onSecond, second);
+  // On a screen of its own the page covers nothing, and the buttons are explained under the list.
+  const solo = look.solo && !other;
   const wide = look.wide && !props.tall;
-  const { setHints } = useContext(Pages);
+  const { setHints, className } = useContext(Pages);
   const hints: Hint[] = props.hints ?? [["A", ""], ["B", "Back"]];
   const said = JSON.stringify(hints);
   useLayoutEffect(() => setHints(JSON.parse(said)), [said]);
@@ -256,12 +263,12 @@ export function Page(props: {
     look();
     e.addEventListener("scroll", look);
     // The foot can grow later. What was chosen stays in sight.
-    const size = new ResizeObserver(() => e.querySelector(".opt.on")?.scrollIntoView({ block: "nearest" }));
+    const size = new (viewOf(e).ResizeObserver ?? ResizeObserver)(() => e.querySelector(".opt.on")?.scrollIntoView({ block: "nearest" }));
     size.observe(e);
     const timer = setInterval(look, 500);
     return () => (e.removeEventListener("scroll", look), size.disconnect(), clearInterval(timer));
-  }, []);
-  return (
+  }, [other]);
+  const page = (
     <aside className={`page ${wide ? "wide" : "tall"} ${props.className ?? ""}`} aria-label={props.label}>
       <div className="pa">
         {props.onBack && (props.back || solo) && (
@@ -279,6 +286,7 @@ export function Page(props: {
       {solo && <Hints of={hints} />}
     </aside>
   );
+  return other ? createPortal(<div className={`scr and sm duo2 ${className}`}>{page}</div>, other.root) : page;
 }
 
 export const KindsPage = ({ onBack }: { onBack: () => void }) => (
