@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, count } from "./api";
 import { device, refocus } from "./device";
-import { Arrow } from "./Pixels";
+import { Go, I, Line } from "./kit";
 
 interface Drive {
   name: string;
@@ -61,10 +61,12 @@ export function PickFolder({ onPick }: { onPick: (path: string | null) => void }
     setAt(drives.some((d) => d.path === at) ? null : at.slice(0, at.lastIndexOf("/")));
   };
   const Place = ({ name, what, onClick }: { name: string; what?: string; onClick: () => void }) => (
-    <button className="setting" onClick={onClick}>
-      <Arrow />
-      <span className="grow">{name}</span>
-      {what && <small>{what}</small>}
+    <button className="kv place" onClick={onClick}>
+      <span>
+        <b>{name}</b>
+        {what && <small>{what}</small>}
+      </span>
+      <I n="next" />
     </button>
   );
 
@@ -77,27 +79,25 @@ export function PickFolder({ onPick }: { onPick: (path: string | null) => void }
         up();
       }}
     >
-      <div className="stack">
+      <div className="page tall">
         {!allowed ? (
           <>
-            <h2>Let the app see your games</h2>
+            <h1 className="s">Let Tassei see your games</h1>
             <p>
               Android asks for your permission first. On the next screen, allow access to files, then come back here. Your
               games are only read, never moved, changed or deleted.
             </p>
-            <footer className="start">
-              <button className="main" onClick={() => device?.askForFiles()}>
+            <footer>
+              <Go look="ink" onClick={() => device?.askForFiles()}>
                 Open Android's settings
-              </button>
-              <button className="link" onClick={() => onPick(null)}>
-                Not now
-              </button>
+              </Go>
+              <Line onClick={() => onPick(null)}>Not now</Line>
             </footer>
           </>
         ) : (
           <>
-            <h2>{at ? plain(at) : "Where are your games?"}</h2>
-            <div className="places">
+            <h1 className="s">{at ? plain(at) : "Where are your games?"}</h1>
+            <div className="places pb">
               {at
                 ? inside.map((p) => <Place key={p} name={p.slice(at.length + 1)} onClick={() => setAt(p)} />)
                 : [
@@ -116,15 +116,13 @@ export function PickFolder({ onPick }: { onPick: (path: string | null) => void }
               {at && !inside.length && <p>There are no folders in here.</p>}
               {!at && !found && <p>Looking for your games…</p>}
             </div>
-            <footer className="start">
+            <footer>
               {at && (
-                <button className="main" onClick={() => onPick(at)}>
+                <Go look="ink" onClick={() => onPick(at)}>
                   Use this folder
-                </button>
+                </Go>
               )}
-              <button className="link" onClick={up}>
-                {at ? "Back" : "Cancel"}
-              </button>
+              <Line onClick={up}>{at ? "Back" : "Cancel"}</Line>
             </footer>
           </>
         )}

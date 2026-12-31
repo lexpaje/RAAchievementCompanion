@@ -24,31 +24,31 @@ export interface Game {
   icon: string | null;
   patchable: boolean;
   made_from: string | null;
+  /** The id of the game it was made from, while that is still there. */
+  original: string | null;
+  /** The offer it was made with. */
+  offer: string | null;
   /** The patch it was made with; the name usually holds the author. */
   patch: string | null;
   error: string | null;
 }
 
-export interface Patch {
-  system: string;
-  game_id: number;
-  game_title: string;
-  md5: string;
-  name: string;
-  url: string;
-  kind: "translation" | "hack" | "bonus" | "fix" | "other";
-  language: string | null;
-  made: boolean;
-}
+export type Kind = "hack" | "translation" | "improvement" | "subset" | "other";
 
-export interface Hack {
-  game_id: number;
-  title: string;
+/** A patch someone can apply to a game. */
+export interface Offer {
   system: string;
-  system_name: string;
+  game_id: number;
+  /** The RetroAchievements game it is made from, where that is known. */
+  original: number | null;
+  from: string;
+  title: string;
+  name: string;
+  kind: Kind;
   achievements: number;
   points: number;
   icon: string | null;
+  file: string;
 }
 
 export interface Handheld {
@@ -98,6 +98,8 @@ export interface System {
   patchable: boolean;
 }
 
+export type Sent = Record<string, string[]>;
+
 export interface Snapshot {
   settings: Settings;
   has_key: boolean;
@@ -105,6 +107,8 @@ export interface Snapshot {
   layouts: Preset[];
   games: Game[];
   problems: string[];
+  /** The games that were on each handheld when the app last saw its card. */
+  sent: Sent;
   /** The app runs on the handheld itself, so there is nothing to send. */
   here: boolean;
 }
@@ -178,9 +182,10 @@ export const api = {
   disconnect: () => invoke<Settings>("disconnect"),
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   scan: (fresh: boolean) => invoke<Snapshot>("scan_games", { fresh }),
-  patches: (system: string, gameId: number) => invoke<Patch[]>("patches", { system, gameId }),
-  hacks: () => invoke<Hack[]>("search_hacks", { text: "", system: null }),
-  original: (patch: Patch) => invoke<{ name: string | null; owned: boolean | null }>("original", { patch }),
+  /** Everything that can be patched, or null while that isn't known. */
+  offers: () => invoke<Offer[] | null>("offers"),
+  removeCopy: (id: string, handheld: string | null, card: string | null) =>
+    invoke<Snapshot>("remove_copy", { id, handheld, card }),
   drives: () => invoke<Drive[]>("drives"),
   unreadableCards: () => invoke<string[]>("unreadable_cards"),
   cardLayout: (path: string) => invoke<{ systems: number; preset: string } | null>("card_layout", { path }),
@@ -190,12 +195,13 @@ export const api = {
   addEmulator: (folder: string) => invoke<EmulatorSetup[]>("add_emulator", { folder }),
   androidRetroArch: (storage: string, name: string) =>
     invoke<EmulatorSetup | null>("android_retroarch", { storage, package: name }),
+  androidCores: (files: string[]) => invoke<string[]>("android_cores", { files }),
   connected: () => invoke<(string | null)[]>("connected"),
   preview: (ids: string[], handheld: string, card: string) =>
     invoke<Plan>("preview", { ids, handheld, card }),
-  send: (ids: string[], patch: Patch | null, handheld: string, card: string, replace: boolean) =>
-    invoke<{ report: Report; games: Game[] }>("send", { ids, patch, handheld, card, replace }),
-  patchHere: (patch: Patch) => invoke<Game[]>("patch_here", { patch }),
+  send: (ids: string[], offer: Offer | null, handheld: string, card: string, replace: boolean) =>
+    invoke<{ report: Report; games: Game[]; sent: Sent; made: string | null }>("send", { ids, offer, handheld, card, replace }),
+  patchHere: (offer: Offer) => invoke<[made: string, games: Game[]]>("patch_here", { offer }),
   romFolders: (drives: string[]) => invoke<{ root: string; systems: number }[]>("rom_folders", { drives }),
   subfolders: (path: string) => invoke<string[]>("subfolders", { path }),
   achievements: (fresh: boolean) => invoke<Achievements | null>("achievements", { fresh }),
@@ -220,18 +226,3 @@ export const count = (n: number, one: string, many = `${one}s`) =>
 /** The date only, in the user's own form. The server's times are in UTC. */
 export const day = (date: string) =>
   new Date(`${date.replace(" ", "T")}Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
-
-export function patchTitle(p: Patch): string {
-  switch (p.kind) {
-    case "translation":
-      return p.language ? `${p.language} translation` : "Translation";
-    case "bonus":
-      return `Bonus set: ${/\[Subset - (.+)\]/.exec(p.game_title)?.[1] ?? p.game_title}`;
-    case "fix":
-      return "Fixed version";
-    case "hack":
-      return "Hack";
-    default:
-      return "Patched version";
-  }
-}

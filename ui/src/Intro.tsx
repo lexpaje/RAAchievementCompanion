@@ -1,220 +1,231 @@
-import { openUrl } from "@tauri-apps/plugin-opener";
-import { useState, type ReactNode } from "react";
-import { device, Hints, useBack } from "./device";
-import { count, type Game, type Handheld, type Progress, type Settings } from "./api";
-import { Blocks } from "./Blocks";
-import { Castle } from "./Castle";
-import emulators from "./emulators.json";
-import { Icon } from "./Icon";
-import { KeyForm } from "./KeyForm";
-import { Handheld as Picture, Key } from "./Pixels";
+import { useEffect, useState, type ReactNode } from "react";
+import { count, type Game, type Kind, type Progress } from "./api";
+import { useApp } from "./context";
+import { device, refocus, useKeys, useLook, type Hint } from "./device";
+import { Bar, Cover, Drawn, Gear, Go, Halves, Line, Page, Sq, drawnBadges, drawnCovers } from "./kit";
+import { useKeyForm } from "./KeyForm";
+import { kinds, type Scores } from "./model";
 
-const site = "https://retroachievements.org";
-const STEPS = 4;
+const STEPS = 5;
 
 /** A game that works as it is, nothing earned yet, and neither tiny nor endless. */
-function firstGame(games: Game[], played: Set<number>): Game | null {
+function firstGame(games: Game[], scores: Scores): Game | null {
   const far = (g: Game) => Math.abs(g.achievements - 40);
   return (
     games
-      .filter((g) => g.status === "achievements" && !g.by_name && !g.made_from && !played.has(g.game_id!))
+      .filter((g) => g.status === "achievements" && !g.by_name && !g.made_from && !scores.get(g.game_id!)?.earned)
       .sort((a, b) => far(a) - far(b))[0] ?? null
   );
 }
 
-/** Three things to know and one folder to choose, then a first game. Every step can be skipped. */
-export function Intro(props: {
-  games: Game[];
-  played: Set<number>;
-  settings: Settings;
-  hasKey: boolean;
-  handheld: Handheld | null;
-  scanning: boolean;
-  progress: Progress | null;
-  /** Asks for a folder; false when the user changed their mind. */
-  onFolder: () => Promise<boolean>;
-  onConnected: (s: Settings) => void;
-  onDone: (first: string | null) => void;
-}) {
-  const { hasKey, settings } = props;
+/** What achievements and patches are, one folder to choose, an account, then a first game. Every step can be skipped. */
+export function Intro({ progress, onDone }: { progress: Progress | null; onDone: (game: string | null) => void }) {
+  const { state, scores, scanning, scan, change, chooseFolder } = useApp();
+  const { settings, has_key } = state;
+  const look = useLook();
   const [step, setStep] = useState(1);
-  const next = () => setStep(step + 1);
-  useBack(step > 1, () => setStep(step - 1));
-  const first = firstGame(props.games, props.played);
-  const skip = (
-    <button type="button" className="link" onClick={next}>
-      Skip
-    </button>
-  );
+  const next = () => setStep((s) => s + 1);
+  const form = useKeyForm((s) => {
+    change({ settings: s, has_key: true });
+    if (s.rom_folders.length) scan();
+    next();
+  });
+  const end = () => onDone(null);
+  const has = settings.rom_folders.length > 0;
+  const first = firstGame(state.games, scores);
+  const skip = step === 1 ? end : step > STEPS ? end : step === STEPS ? () => finish() : next;
+  const finish = () => (has && (first || scanning) ? next() : end());
+  useKeys({ x: skip });
+  useKeys({ b: () => setStep(step - 1) }, step > 1);
+  useEffect(() => refocus(), [step, scanning]);
 
-  let picture: ReactNode = null;
-  let title: string;
-  let body: ReactNode;
-  if (step === 1) {
-    title = "Old games, new goals";
-    body = (
-      <>
-        <p>
-          RetroAchievements adds goals to old games you already own, such as beating a boss without a hit. Each one you
-          reach lights a window. It's free.
-        </p>
-        <footer className="start">
-          <button className="main" onClick={next}>
-            Next
-          </button>
-          <button className="link" onClick={() => props.onDone(null)}>
-            Skip
-          </button>
-        </footer>
-      </>
-    );
-  } else if (step === 2) {
-    picture = (
-      <span className="cart huge">
-        <Icon path={null} />
-      </span>
-    );
-    title = "Choose your ROM folder";
-    const has = settings.rom_folders.length > 0;
-    body = (
-      <>
-        <p>
-          {has
-            ? `The app looks for games in ${settings.rom_folders.join(" and ")}.`
-            : "This is where you keep your own games."}{" "}
-          Your files are only read, never moved, changed or deleted.
-        </p>
-        <footer className="start">
-          <button className="main" onClick={has ? next : async () => (await props.onFolder()) && next()}>
-            {has ? "Next" : "Choose folder"}
-          </button>
-          {has ? (
-            <button className="link" onClick={props.onFolder}>
-              Add another folder
-            </button>
-          ) : (
-            skip
-          )}
-        </footer>
-      </>
-    );
-  } else if (step === 3) {
-    picture = <Key />;
-    title = "Connect your account";
-    body = hasKey ? (
-      <>
-        <p>You are signed in to RetroAchievements as {settings.account?.name}.</p>
-        <footer className="start">
-          <button className="main" onClick={next}>
-            Next
-          </button>
-        </footer>
-      </>
-    ) : (
-      <>
-        <p>
-          The key lets this app read your points. It's in{" "}
-          <button className="link inline" onClick={() => openUrl(`${site}/settings`)}>
-            your settings on retroachievements.org
-          </button>
-          , and it stays on this {device ? "handheld" : "computer"}.
-        </p>
-        <KeyForm
-          button="Next"
-          onSaved={(s) => {
-            props.onConnected(s);
-            next();
-          }}
-        >
-          {skip}
-          <button type="button" className="link" onClick={() => openUrl(`${site}/`)}>
-            Make an account
-          </button>
-        </KeyForm>
-      </>
-    );
-  } else if (step === 4) {
-    picture = <Picture px={12} />;
-    title = "Sign in where you play";
-    body = (
-      <>
-        <p>
-          Achievements are counted by the emulator, not by this app. For {device ? "this handheld" : `your ${props.handheld?.name ?? "games"}`} we
-          suggest RetroArch. Open its settings, find Achievements, and sign in with the same account.
-        </p>
-        <footer className="start">
-          <button
-            className="main"
-            onClick={() => (settings.rom_folders.length && (first || props.scanning) ? next() : props.onDone(null))}
-          >
-            Done
-          </button>
-          <button className="link" onClick={() => openUrl(emulators.emulators.RetroArch.url)}>
-            Open RetroArch's official site
-          </button>
-        </footer>
-      </>
-    );
-  } else if (props.scanning) {
-    title = "Reading your games";
-    const p = props.progress?.task === "scan" ? props.progress : null;
-    body = (
-      <>
-        <Blocks label={title} done={p?.done} total={p?.total} />
-        <p>{p?.total ? `${p.done.toLocaleString()} of ${p.total.toLocaleString()}. ` : ""}The first time can take a few minutes.</p>
-        <footer className="start">
-          <button className="link" onClick={() => props.onDone(null)}>
-            Go to my games
-          </button>
-        </footer>
-      </>
-    );
-  } else {
-    picture = first && (
-      <span className="cart huge">
-        <Icon path={first.icon} />
-      </span>
-    );
-    title = first ? `Try ${first.title} first` : "You're ready";
-    body = (
-      <>
-        <p>
-          {first
-            ? `It's in your folder and needs no patch. There ${first.achievements === 1 ? "is" : "are"} ${count(first.achievements, "achievement")} to earn.`
-            : "Your games are ready."}
-        </p>
-        <footer className="start">
-          {first && (
-            <button className="main" onClick={() => props.onDone(first.id)}>
-              Open the game
-            </button>
-          )}
-          <button className={first ? "link" : "main"} onClick={() => props.onDone(null)}>
-            Show all my games
-          </button>
-        </footer>
-      </>
-    );
-  }
-
+  const p = progress?.task === "scan" && progress.total ? progress : null;
+  const pages: { title: string; text: ReactNode; go: ReactNode; skip: string; body?: ReactNode }[] = [
+    {
+      title: "Old games, new goals",
+      text: "RetroAchievements adds goals to old games you already own, such as beating a boss without a hit. It's free.",
+      go: <Go look="ink" onClick={next}>Next</Go>,
+      skip: "Skip introduction",
+    },
+    {
+      title: "Choose your ROM folder",
+      text: has
+        ? `Tassei looks for your games in ${settings.rom_folders.join(" and ")}. Your files are never changed, moved or deleted.`
+        : "Tassei reads your games and marks the ones that have a hack, a translation or an improvement. Your files are never changed, moved or deleted.",
+      go: has ? <Go look="ink" onClick={next}>Next</Go> : <Go look="ink" onClick={async () => (await chooseFolder()) && next()}>Choose folder</Go>,
+      skip: "Skip",
+      body: has && <Line onClick={chooseFolder}>Add another folder</Line>,
+    },
+    {
+      title: "A patch makes a new copy",
+      text: "Tassei downloads the patch, applies it to a copy and puts the copy right under your original. Your original stays as it is.",
+      go: <Go look="ink" onClick={next}>Next</Go>,
+      skip: "Skip",
+    },
+    {
+      title: "Connect your account",
+      text: has_key ? `You are signed in to RetroAchievements as ${settings.account?.name}.` : "You find both in your settings on retroachievements.org.",
+      go: has_key ? <Go look="ink" onClick={next}>Next</Go> : form.button,
+      skip: "Do this later",
+      body: !has_key && form.fields,
+    },
+    {
+      title: "Sign in where you play",
+      text: "The emulator counts your achievements, not Tassei. Sign in there with the same account. Tassei's settings have a checklist for each emulator.",
+      go: <Go look="ink" onClick={finish}>Done</Go>,
+      skip: "Skip",
+    },
+    scanning && !first
+      ? {
+          title: "Reading your games",
+          text: `${p ? `${p.done.toLocaleString()} of ${p.total.toLocaleString()}. ` : ""}The first time can take a few minutes.`,
+          go: <Go look="ink" onClick={end}>Go to my games</Go>,
+          skip: "",
+          body: <Bar part={p ? p.done / p.total : 0} />,
+        }
+      : {
+          title: first ? `Start with ${first.title}` : "You're ready",
+          text: first ? `It's in your folder, needs no patch and has ${count(first.achievements, "achievement")} to earn.` : "Your games are ready.",
+          go: first ? <Go look="ink" onClick={() => onDone(first.id)}>{`Show ${first.title}`}</Go> : <Go look="ink" onClick={end}>Show my games</Go>,
+          skip: first ? "Show all my games" : "",
+        },
+  ];
+  const now = pages[step - 1];
+  const hints: Hint[] = [["A", ""], ...(step > 1 ? [["B", "Back"] as Hint] : []), ...(now.skip ? [["X", now.skip] as Hint] : [])];
   return (
-    <div className="intro">
-      <header className="scene">
-        <Castle castles={picture ? [] : [{ earned: 18, total: 40 }]} place="middle" />
-        {picture && <div className="middle">{picture}</div>}
-      </header>
-      <section className="frame stack" key={step} aria-label={title}>
-        <div className="line">
-          <h2 className="grow">{title}</h2>
-          {step <= STEPS && (
-            <small>
-              {step} of {STEPS}
-            </small>
-          )}
+    <Halves open={false} className={`it i${step}`}>
+      <div className="il" aria-hidden>
+        <Art step={step} game={first} />
+      </div>
+      <Page
+        className="ip"
+        key={step}
+        label={now.title}
+        hints={hints}
+        top={
+          <>
+            {step <= STEPS && (
+              <p className="stp" aria-label={`Step ${step} of ${STEPS}`}>
+                {Array.from({ length: STEPS }, (_, i) => (
+                  <i key={i} className={i < step ? "on" : ""} />
+                ))}
+              </p>
+            )}
+            <h1>{now.title}</h1>
+            <p>{now.text}</p>
+          </>
+        }
+        foot={
+          <>
+            {now.go}
+            {!(device && look.solo) && (
+              <div className="two">
+                {step > 1 ? <Line onClick={() => setStep(step - 1)}>Back</Line> : <span />}
+                {now.skip && <Line onClick={skip}>{now.skip}</Line>}
+              </div>
+            )}
+          </>
+        }
+      >
+        {now.body}
+      </Page>
+    </Halves>
+  );
+}
+
+const Example = (props: { cover: keyof typeof drawnCovers; title: string; sub: string; mark?: ReactNode; kid?: boolean }) => (
+  <div className={props.kid ? "row kid" : "row"}>
+    <span className="ic">
+      <Drawn of={drawnCovers[props.cover]} />
+    </span>
+    <span className="nm">
+      <b>{props.title}</b>
+      <small>
+        <span>{props.sub}</span>
+      </small>
+    </span>
+    {props.mark ?? <i />}
+  </div>
+);
+
+function Art({ step, game }: { step: number; game: Game | null }) {
+  const can = (...of: Kind[]) => (
+    <span className={of.length > 1 ? "mk can ks" : "mk can"}>
+      {of.map((k) => (
+        <Sq key={k} k="can" kind={k} />
+      ))}
+      {of.length === 1 && <span>{kinds[of[0]]}</span>}
+    </span>
+  );
+  const no = (
+    <span className="mk no">
+      <Sq k="no" />
+    </span>
+  );
+  if (step === 1)
+    return (
+      <div className="wall">
+        {Object.values(drawnBadges).map((b, i) => (
+          <span key={i} className={[0, 1, 2, 4, 5, 7, 9].includes(i) ? "bd" : "bd off"}>
+            <Drawn of={b} />
+          </span>
+        ))}
+      </div>
+    );
+  if (step === 2)
+    return (
+      <div className="demo">
+        <Example cover="keep" title="Lantern Keep" sub="Super Nintendo, USA" mark={can("improvement", "hack", "translation")} />
+        <Example cover="samurai" title="Paper Samurai" sub="Nintendo DS, Japan" mark={can("translation")} />
+        <Example cover="orchard" title="Star Orchard" sub="Game Boy, World" mark={no} />
+        <Example cover="tide" title="Tidewalker" sub="Game Boy Color, USA" mark={no} />
+      </div>
+    );
+  if (step === 3)
+    return (
+      <div className="demo">
+        <Example cover="keep" title="Lantern Keep" sub="Your original, not changed" />
+        <Example
+          kid
+          cover="midnight"
+          title="Lantern Keep: Midnight"
+          sub="New copy, 62 achievements"
+          mark={
+            <span className="mk did">
+              <Sq k="did" />
+              <span>Patched</span>
+            </span>
+          }
+        />
+      </div>
+    );
+  if (step === 4)
+    return (
+      <div className="wall few">
+        {(["star", "crown", "cup"] as const).map((k) => (
+          <span key={k} className="bd">
+            <Drawn of={drawnBadges[k]} />
+          </span>
+        ))}
+      </div>
+    );
+  if (step === 5)
+    return (
+      <div className="dev">
+        <div className="ds">
+          <b>RetroAchievements</b>
+          <span />
+          <span />
+          <i>
+            Sign in
+          </i>
         </div>
-        {body}
-      </section>
-      <Hints a="Choose" b={step > 1 ? "Back" : undefined} />
+        <Gear n="pocket-6" c="hdev" />
+      </div>
+    );
+  return (
+    <div className="one1">
+      <Cover path={game?.icon ?? null} />
     </div>
   );
 }

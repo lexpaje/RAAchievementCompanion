@@ -55,6 +55,9 @@ pub struct Made {
     /// The patch's name inside its download, which by convention holds its author.
     #[serde(default)]
     pub patch: String,
+    /// The patch's place in RetroAchievements' collection.
+    #[serde(default)]
+    pub file: String,
 }
 
 impl Store {

@@ -1,70 +1,60 @@
 import { listen } from "@tauri-apps/api/event";
 import { open as askComputer } from "@tauri-apps/plugin-dialog";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api, count, type Achievements, type Game, type Patch, type Progress, type Settings, type Snapshot } from "./api";
-import { device, KeyCap } from "./device";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { api, count, type Achievements, type Offer, type Progress, type Settings, type Snapshot } from "./api";
+import { AppProvider, useApp, type App as Shared, type Setting, type View } from "./context";
+import { Cap, device, enterPage, leavePage, useKeys } from "./device";
 import { Discover } from "./Discover";
+import { useEmulators } from "./Emulators";
+import { useFlow, type Card } from "./flow";
 import { Games } from "./Games";
 import { Intro } from "./Intro";
+import { Bar, Halves } from "./kit";
 import { Mine } from "./Mine";
-import { Arrow } from "./Pixels";
-import { PatchHere } from "./PatchHere";
+import { look } from "./model";
 import { PickFolder } from "./PickFolder";
-import { Send } from "./Send";
 import { SettingsPage } from "./SettingsPage";
-import { Target } from "./Target";
 
-type View = "games" | "discover" | "mine" | "settings";
-export interface Sending {
-  ids: string[];
-  patch: Patch | null;
-  title: string;
-  icon: string | null;
-  /** The system, when it is one game. */
-  system: string | null;
-}
-
-const views = [
-  { id: "games", name: "Games" },
-  { id: "discover", name: "Discover" },
-  { id: "mine", name: "My achievements" },
-  { id: "settings", name: "Settings" },
-] as const;
+const views: [View, string][] = [["games", "Games"], ["discover", "Discover"], ["mine", "My achievements"], ["settings", "Settings"]];
 
 export function App() {
   const [state, setState] = useState<Snapshot | null>(null);
+  const [offers, setOffers] = useState<Offer[] | null>(null);
   const [view, setView] = useState<View>("games");
+  const [open, setOpen] = useState(false);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [setting, setSetting] = useState<Setting>("folder");
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
-  const [sending, setSending] = useState<Sending | null>(null);
   const [handheld, setHandheld] = useState(() => localStorage.getItem("handheld"));
+  const [cards, setCards] = useState<(Card | null)[]>([]);
   const [mine, setMine] = useState<Achievements | null>(null);
   const [mineProblem, setMineProblem] = useState<string | null>(null);
   /** The introduction, opened again from Settings. */
   const [intro, setIntro] = useState(false);
-  const [adding, setAdding] = useState(false);
-  const [first, setFirst] = useState<string | null>(null);
   /** On a handheld the app has its own folder chooser; this is who waits for its answer. */
   const [answer, setAnswer] = useState<{ give: (path: string | null) => void } | null>(null);
   const scanNow = useRef(false);
   const scanAgain = useRef(false);
+  const emus = useEmulators();
+
+  const change = useCallback((part: Partial<Snapshot>) => setState((s) => s && { ...s, ...part }), []);
+  const readOffers = () => api.offers().then(setOffers, () => {});
 
   // The app keeps this for a while, so asking each time the window comes back is cheap.
   const hasKey = !!state?.has_key;
+  const see = () =>
+    void api.achievements(false).then(
+      (m) => (setMine(m), setMineProblem(null)),
+      (e) => setMineProblem(String(e)),
+    );
   useEffect(() => {
     if (!hasKey) return setMine(null);
-    const look = () => void api.achievements(false).then(
-        (m) => (setMine(m), setMineProblem(null)),
-        (e) => setMineProblem(String(e)),
-      );
-    look();
-    addEventListener("focus", look);
-    return () => removeEventListener("focus", look);
+    see();
+    addEventListener("focus", see);
+    return () => removeEventListener("focus", see);
   }, [hasKey]);
-  const scores = useMemo(() => new Map(mine?.games.map((g) => [g.game_id, g])), [mine]);
-
-  const setGames = (games: Game[]) => setState((s) => s && { ...s, games });
 
   const scan = useCallback(async (fresh = false) => {
     // Something changed during a scan, such as the account, so look once more after it.
@@ -77,6 +67,7 @@ export function App() {
       const next = await api.scan(fresh);
       setState(next);
       setProblem(next.problems[0] ?? null);
+      await readOffers();
     } catch (e) {
       if (e !== "Stopped") setProblem(String(e));
     } finally {
@@ -97,31 +88,57 @@ export function App() {
       .start()
       .then((s) => {
         setState(s);
+        readOffers();
         if (s.settings.setup_done && s.settings.rom_folders.length) scan();
       })
       .catch((e) => setProblem(String(e)));
     return () => void off.then((f) => f());
   }, [scan]);
 
-  if (!state) return <p className="center">{problem ?? "Opening…"}</p>;
+  // Notice a card as soon as it is put in.
+  const handhelds = state?.settings.handhelds;
+  useEffect(() => {
+    if (device || !handhelds?.length) return setCards([]);
+    let live = true;
+    const see = async () => {
+      const [paths, drives] = await Promise.all([api.connected(), api.drives()]);
+      const next = paths.map((path) => {
+        if (!path) return null;
+        const drive = drives.filter((d) => path.startsWith(d.path)).sort((a, b) => b.path.length - a.path.length)[0];
+        return { path, free: drive?.free ?? null };
+      });
+      if (live) setCards((old) => (JSON.stringify(old) === JSON.stringify(next) ? old : next));
+    };
+    const go = () => void see().catch(() => {});
+    go();
+    const timer = setInterval(go, 2500);
+    return () => {
+      live = false;
+      clearInterval(timer);
+    };
+  }, [handhelds]);
+
+  const hand = handhelds?.find((h) => h.name === handheld) ?? handhelds?.[0] ?? null;
+  const card = (hand && cards[handhelds!.indexOf(hand)]) || null;
+  const flow = useFlow({ hand, card, onChange: change, onSelect: setSelected });
+  const games = state?.games ?? [];
+  const info = useMemo(() => look(games, offers), [games, offers]);
+  const scores = useMemo(() => new Map(mine?.games.map((g) => [g.game_id, g])), [mine]);
+  const owned = useMemo(() => {
+    const there = new Set(games.map((g) => g.system));
+    return (state?.systems ?? []).filter((s) => there.has(s.id));
+  }, [games, state?.systems]);
+  const onHand = useMemo(() => new Set(hand ? state?.sent[hand.name] : []), [state?.sent, hand?.name]);
+  useKeys({ b: () => (setOpen(false), leavePage()) }, open);
+
+  if (!state) return <p className="opening">{problem ?? "Opening…"}</p>;
 
   const save = async (settings: Settings) => {
     await api.saveSettings(settings);
-    setState((s) => s && { ...s, settings });
+    change({ settings });
   };
-  const chooseHandheld = (name: string) => {
-    localStorage.setItem("handheld", name);
-    setHandheld(name);
-  };
-  const { handhelds } = state.settings;
-  const current = handhelds.find((h) => h.name === handheld) ?? handhelds[0] ?? null;
-
-  // A handheld with folder names of its own could be either, so assume the simplest list.
-  const { here } = state;
-  const on = here ? "android" : current ? (state.layouts.find((l) => l.id === current.layout.preset)?.runs ?? "linux") : "windows";
-
   const chooseFolder = async () => {
-    const path = here
+    const path = device
       ? await new Promise<string | null>((give) => setAnswer({ give }))
       : await askComputer({ directory: true, title: "Choose a ROM folder" });
     setAnswer(null);
@@ -137,169 +154,132 @@ export function App() {
     scan();
     return true;
   };
-
-  const picker = answer && <PickFolder onPick={answer.give} />;
-
-  if (!state.settings.setup_done || intro) {
-    return (
-      <>
-      {picker}
-      <Intro
-        games={state.games}
-        played={new Set(mine?.games.filter((g) => g.earned).map((g) => g.game_id))}
-        settings={state.settings}
-        hasKey={state.has_key}
-        handheld={current}
-        scanning={scanning}
-        progress={progress}
-        onFolder={chooseFolder}
-        onConnected={(settings) => {
-          setState((s) => s && { ...s, settings, has_key: true });
-          if (settings.rom_folders.length) scan();
-        }}
-        onDone={(game) => {
-          setIntro(false);
-          setFirst(game);
-          setView("games");
-          if (!state.settings.setup_done) save({ ...state.settings, setup_done: true }).catch((e) => setProblem(String(e)));
-        }}
-      />
-      </>
-    );
-  }
-
-  const go = (to: View, add = false) => {
-    setAdding(add);
+  const go = (to: View) => {
+    setOpen(false);
+    flow.show(false);
     setView(to);
   };
-  const handheldPicker = handhelds.length > 1 && current && (
-    <select
-      aria-label="Handheld"
-      value={current.name}
-      onChange={(e) => chooseHandheld(e.target.value)}
-    >
-      {handhelds.map((h) => (
-        <option key={h.name}>{h.name}</option>
-      ))}
-    </select>
-  );
 
-  const target = (
-    <Target handhelds={handhelds} current={current} onChoose={chooseHandheld} onAdd={() => go("settings", true)} />
-  );
+  const app: Shared = {
+    state, change, save, offers, info, mine, mineProblem, scores, owned, scanning, scan, chooseFolder,
+    hand, card, cards, emus, flow, view, open, setOpen, go, setting, selected,
+    chooseHand: (name) => (localStorage.setItem("handheld", name), setHandheld(name)),
+    isOn: (g) => onHand.has(g.id),
+    select: setSelected,
+    goSetting: (s) => {
+      flow.show(false);
+      setSetting(s);
+      setView("settings");
+      setOpen(true);
+      enterPage();
+    },
+    showGame: (id) => {
+      flow.show(false);
+      setView("games");
+      setSelected(id);
+      setOpen(true);
+      enterPage();
+    },
+    startIntro: () => setIntro(true),
+  };
 
+  const inIntro = !state.settings.setup_done || intro;
   return (
-    <div className="app">
-      <nav aria-label="Main">
-        {device && <KeyCap name="L1" />}
-        {views.map((v) => (
-          <button
-            key={v.id}
-            aria-current={view === v.id ? "page" : undefined}
-            onClick={() => go(v.id)}
-          >
-            <Arrow />
-            {v.name}
-          </button>
-        ))}
-        {device && <KeyCap name="R1" />}
-      </nav>
-      <main>
-        {problem && (
-          <div className="notice" role="alert">
-            <span>{problem}</span>
-            <button className="link" onClick={() => scan()}>
-              Try again
-            </button>
-            <button className="link" onClick={() => setProblem(null)}>
-              Dismiss
-            </button>
-          </div>
-        )}
-        {view === "games" && (
-          <Games
-            games={state.games}
-            scores={scores}
-            hasKey={state.has_key}
-            scanning={scanning}
-            progress={progress}
-            picker={handheldPicker}
-            target={target}
-            here={here}
-            handheld={current?.name ?? null}
-            on={on}
-            onSend={setSending}
-            onFolder={chooseFolder}
-            first={first}
-          />
-        )}
-        {view === "discover" && (
-          <Discover
-            games={state.games}
-            systems={state.systems}
-            hasKey={state.has_key}
-            scanning={scanning}
-            target={target}
-            here={here}
-            handheld={current?.name ?? null}
-            on={on}
-            onSend={setSending}
-            onSettings={() => go("settings")}
-          />
-        )}
-        {view === "mine" && (
-          <Mine
-            mine={mine}
-            problem={mineProblem}
-            hasKey={state.has_key}
-            onGames={() => go("games")}
-            onSettings={() => go("settings")}
-          />
-        )}
-        {view === "settings" && (
-          <SettingsPage
-            key={String(adding)}
-            state={state}
-            scanning={scanning}
-            on={on}
-            adding={adding}
-            onSave={save}
-            onChange={setState}
-            onScan={scan}
-            onFolder={chooseFolder}
-            onIntro={() => setIntro(true)}
-            onChoose={chooseHandheld}
-          />
-        )}
-        <p className="sr" aria-live="polite">
-          {scanning ? "Reading your games" : count(state.games.length, "game")}
-        </p>
-      </main>
-      {picker}
-      {sending?.patch && here && (
-        <PatchHere
-          key={sending.patch.md5}
-          sending={{ ...sending, patch: sending.patch }}
-          onGames={setGames}
-          onScan={scan}
-          onClose={() => setSending(null)}
+    <AppProvider value={app}>
+      {answer && <PickFolder onPick={answer.give} />}
+      {inIntro ? (
+        <Intro
+          progress={progress}
+          onDone={(game) => {
+            setIntro(false);
+            setView("games");
+            setOpen(false);
+            leavePage();
+            if (game) setSelected(game);
+            if (!state.settings.setup_done) save({ ...state.settings, setup_done: true }).catch((e) => setProblem(String(e)));
+          }}
         />
+      ) : (
+        <Halves open={open || !!flow.now?.shown}>
+          {view === "games" && <Games band={<Band progress={progress} problem={problem} onDismiss={() => setProblem(null)} />} />}
+          {view === "discover" && <Discover band={<Band progress={progress} problem={problem} onDismiss={() => setProblem(null)} />} />}
+          {view === "mine" && <Mine />}
+          {view === "settings" && <SettingsPage onSelect={setSetting} />}
+        </Halves>
       )}
-      {sending && !here && (
-        <Send
-          key={sending.ids.join() + (sending.patch?.md5 ?? "")}
-          sending={sending}
-          handhelds={handhelds}
-          layouts={state.layouts}
-          current={current}
-          on={on}
-          onScan={scan}
-          onChoose={chooseHandheld}
-          onSettings={(settings) => setState((s) => s && { ...s, settings })}
-          onGames={setGames}
-          onClose={() => setSending(null)}
-        />
-      )}
+      <p className="vh" aria-live="polite">
+        {scanning ? "Reading your games" : count(games.length, "game")}
+      </p>
+    </AppProvider>
+  );
+}
+
+/** The menu, and what goes beside it on a computer. */
+export function Nav({ children }: { children?: ReactNode }) {
+  const { view, go } = useApp();
+  return (
+    <nav aria-label="Main">
+      {device && <Cap name="L1" />}
+      {views.map(([id, name]) => (
+        <button key={id} data-view={id} className={view === id ? "on" : ""} aria-current={view === id ? "page" : undefined} onClick={() => go(id)}>
+          {name}
+        </button>
+      ))}
+      {device ? <Cap name="R1" /> : children && <span className="tools">{children}</span>}
+    </nav>
+  );
+}
+
+/** One line above the list for what is going on, or what needs doing. */
+function Band(props: { progress: Progress | null; problem: string | null; onDismiss: () => void }) {
+  const { flow, scanning, state, goSetting, scan } = useApp();
+  const p = props.progress;
+  const f = flow.now;
+  const bar = (text: string, part: number | null, end: ReactNode) => (
+    <div className="band">
+      <span>{text}</span>
+      {part !== null && <Bar part={part} />}
+      {end}
     </div>
   );
+  if (f && !f.shown)
+    return bar(
+      f.is === "busy" ? `${f.offer ? "Patching" : "Sending"} ${f.offer || f.ids.length === 1 ? f.title : count(f.ids.length, "game")}`
+        : `${f.title}: ${f.is === "done" ? "ready" : "needs a look"}`,
+      f.is === "busy" ? f.part : null,
+      <button className="lk" onClick={() => flow.show(true)}>
+        Show
+      </button>,
+    );
+  if (scanning) {
+    const naming = p?.task === "lists";
+    return bar(
+      naming ? "Naming your games" : p?.total ? `Reading your games, ${p.done.toLocaleString()} of ${p.total.toLocaleString()}` : "Reading your games",
+      p?.total ? p.done / p.total : 0,
+      <button className="lk" onClick={() => api.stop("scan")}>
+        Stop
+      </button>,
+    );
+  }
+  if (props.problem)
+    return (
+      <div className="band" role="alert">
+        <span>{props.problem.replace(/\.?$/, ".")}</span>
+        <button className="lk" onClick={() => scan()}>
+          Try again
+        </button>
+        <button className="lk" onClick={props.onDismiss}>
+          Hide
+        </button>
+      </div>
+    );
+  if (!state.has_key)
+    return bar(
+      "Connect RetroAchievements to see patches and achievements.",
+      null,
+      <button className="lk" onClick={() => goSetting("account")}>
+        Connect
+      </button>,
+    );
+  return null;
 }

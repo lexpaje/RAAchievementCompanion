@@ -4,15 +4,16 @@ mod secret;
 
 use companion_core::card::{self, Drive, Item, Plan, Report};
 use companion_core::layouts::{self, Layout, Preset};
-use companion_core::library::{made_id, Game, Hack, Lists, PatchOption};
+use companion_core::library::{made_id, Game, Lists};
 use companion_core::net::{Achievement, Achievements, Net};
+use companion_core::offers::Offer;
 use companion_core::scan::{self, Rom};
 use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
 use companion_core::{emulators, maker, Job};
 use anyhow::Context;
 use serde::Serialize;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -33,6 +34,8 @@ struct Data {
     roms: Arc<Vec<Rom>>,
     made: Vec<Made>,
     lists: Arc<Lists>,
+    /// The games that were on each handheld's card when the app last saw it.
+    sent: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// One kind of long work: only one runs at a time, and it can be stopped.
@@ -57,6 +60,7 @@ struct Snapshot {
     layouts: &'static [Preset],
     games: Vec<Game>,
     problems: Vec<String>,
+    sent: BTreeMap<String, BTreeSet<String>>,
     /// The app runs on the handheld itself, so there is nothing to send.
     here: bool,
 }
@@ -65,6 +69,9 @@ struct Snapshot {
 struct Sent {
     report: Report,
     games: Vec<Game>,
+    sent: BTreeMap<String, BTreeSet<String>>,
+    /// The copy that was made.
+    made: Option<String>,
 }
 
 type Reply<T> = Result<T, String>;
@@ -117,17 +124,29 @@ impl App {
             layouts: layouts::presets(),
             games: self.games(),
             problems,
+            sent: self.data().sent,
             here: cfg!(target_os = "android"),
         }
     }
 
     /// Makes a patched copy and remembers it. Returns its id.
-    fn make(&self, window: &AppHandle, option: &PatchOption, output: Option<&Path>) -> anyhow::Result<String> {
+    fn make(&self, window: &AppHandle, offer: &Offer, output: Option<&Path>) -> anyhow::Result<String> {
         let d = self.data();
+        let key = secret::get().context("Connect RetroAchievements in Settings first")?;
         let made = tracked(window, &self.send, "patch", |job| {
             // No total yet: the patch is still being downloaded.
             job.progress(0, 0);
-            maker::make(option, &d.roms, &d.lists, output, &self.net, &self.store, job)
+            let options = d.lists.patches(offer, &self.net, &self.store, &key)?;
+            let mut last = anyhow::anyhow!("RetroAchievements doesn't offer this patch any more");
+            // One download can hold a patch for each region; the user has one of them.
+            for option in &options {
+                match maker::make(option, &d.roms, &d.lists, output, &self.net, &self.store, job) {
+                    Ok(made) => return Ok(made),
+                    Err(e) => last = e,
+                }
+                job.check()?;
+            }
+            Err(last)
         })?;
         let id = made_id(&made);
         let mut data = self.data.lock().unwrap();
@@ -135,6 +154,19 @@ impl App {
         data.made.push(made);
         self.store.save("made", &data.made)?;
         Ok(id)
+    }
+
+    /// Remembers what is on a handheld's card.
+    fn seen(&self, handheld: &str, there: &[String], gone: &[String]) -> anyhow::Result<()> {
+        let mut data = self.data.lock().unwrap();
+        let all = data.sent.entry(handheld.into()).or_default();
+        let before = all.clone();
+        all.extend(there.iter().cloned());
+        all.retain(|id| !gone.contains(id));
+        if *all != before {
+            self.store.save("sent", &data.sent)?;
+        }
+        Ok(())
     }
 
     fn layout(&self, handheld: &str) -> anyhow::Result<Layout> {
@@ -294,32 +326,10 @@ async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) ->
     .await
 }
 
+/// Everything that can be patched, or None while that isn't known.
 #[tauri::command]
-async fn patches(app: State<'_, Arc<App>>, system: String, game_id: u32) -> Reply<Vec<PatchOption>> {
-    work(&app, move |app| {
-        let Some(key) = secret::get() else {
-            return Ok(vec![]);
-        };
-        let d = app.data();
-        d.lists
-            .patches(&system, game_id, &app.net, &app.store, &key, &d.made)
-    })
-    .await
-}
-
-/// Which original a hack needs, and whether the user has it.
-#[tauri::command]
-async fn original(app: State<'_, Arc<App>>, patch: PatchOption) -> Reply<maker::Original> {
-    work(&app, move |app| {
-        let d = app.data();
-        maker::original(&patch, &d.roms, &d.lists, &app.net, &app.store)
-    })
-    .await
-}
-
-#[tauri::command]
-async fn search_hacks(app: State<'_, Arc<App>>, text: String, system: Option<String>) -> Reply<Vec<Hack>> {
-    work(&app, move |app| Ok(app.data().lists.search_hacks(&text, system.as_deref()))).await
+async fn offers(app: State<'_, Arc<App>>) -> Reply<Option<Vec<Offer>>> {
+    work(&app, |app| Ok(app.data().lists.offers())).await
 }
 
 #[tauri::command]
@@ -383,6 +393,12 @@ async fn add_emulator(app: State<'_, Arc<App>>, folder: PathBuf) -> Reply<Vec<em
     .await
 }
 
+/// The systems that RetroArch can play, from its own answer about its cores on Android.
+#[tauri::command]
+async fn android_cores(app: State<'_, Arc<App>>, files: Vec<String>) -> Reply<Vec<&'static str>> {
+    work(&app, move |_| Ok(emulators::systems_with(files))).await
+}
+
 /// RetroArch's settings on Android 9 and 10. Newer versions keep them private, which gives None.
 #[tauri::command]
 async fn android_retroarch(app: State<'_, Arc<App>>, storage: PathBuf, package: String) -> Reply<Option<emulators::Setup>> {
@@ -403,24 +419,30 @@ async fn preview(
     card: PathBuf,
 ) -> Reply<Plan> {
     work(&app, move |app| {
-        card::plan(app.items(&ids), &card, &app.layout(&handheld)?)
+        let plan = card::plan(app.items(&ids), &card, &app.layout(&handheld)?)?;
+        let (there, gone): (Vec<_>, Vec<_>) = plan.items.iter().partition(|i| i.state == card::State::Same);
+        let ids = |l: Vec<&card::Planned>| l.iter().map(|i| i.id.clone()).collect::<Vec<_>>();
+        app.seen(&handheld, &ids(there), &ids(gone))?;
+        Ok(plan)
     })
     .await
 }
 
-/// On the handheld itself: patch, check, and keep the copy beside the original.
+/// Patch and check only. On the handheld itself the copy is kept beside the original.
 #[tauri::command]
-async fn patch_here(window: AppHandle, app: State<'_, Arc<App>>, patch: PatchOption) -> Reply<Vec<Game>> {
+async fn patch_here(window: AppHandle, app: State<'_, Arc<App>>, offer: Offer) -> Reply<(String, Vec<Game>)> {
     work(&app, move |app| {
         let _guard = begin(&app.send)?;
+        let output = app.data().settings.output_folder;
+        let output = (!cfg!(target_os = "android")).then_some(output.as_path());
         // Before Android 11, apps can't write to a card.
-        app.make(&window, &patch, None).map_err(|e| match e.downcast_ref::<std::io::Error>() {
+        let made = app.make(&window, &offer, output).map_err(|e| match e.downcast_ref::<std::io::Error>() {
             Some(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
                 anyhow::anyhow!("Android doesn't let apps save here. Copy the game to the handheld's own storage and try again")
             }
             _ => e,
         })?;
-        Ok(app.games())
+        Ok((made, app.games()))
     })
     .await
 }
@@ -442,7 +464,7 @@ async fn send(
     window: AppHandle,
     app: State<'_, Arc<App>>,
     ids: Vec<String>,
-    patch: Option<PatchOption>,
+    offer: Option<Offer>,
     handheld: String,
     card: PathBuf,
     replace: bool,
@@ -453,16 +475,48 @@ async fn send(
         anyhow::ensure!(card.is_dir(), "That card or folder isn't available any more");
         let layout = app.layout(&handheld)?;
         let mut ids = ids;
-        if let Some(option) = patch {
+        let mut made = None;
+        if let Some(offer) = offer {
             let output = app.data().settings.output_folder;
-            ids = vec![app.make(&window, &option, Some(&output))?];
+            let id = app.make(&window, &offer, Some(&output))?;
+            made = Some(id.clone());
+            ids = vec![id];
         }
         let plan = card::plan(app.items(&ids), &card, &layout)?;
         let report = tracked(&window, &app.send, "copy", |job| {
             job.progress(0, 1);
             card::copy(&plan, replace, job)
         })?;
-        Ok(Sent { report, games: app.games() })
+        app.seen(&handheld, &report.there, &[])?;
+        Ok(Sent { report, games: app.games(), sent: app.data().sent, made })
+    })
+    .await
+}
+
+/// Deletes a patched copy that the app made, and the one on the handheld's card when asked.
+/// Originals are never in the list this looks in.
+#[tauri::command]
+async fn remove_copy(app: State<'_, Arc<App>>, id: String, handheld: Option<String>, card: Option<PathBuf>) -> Reply<Snapshot> {
+    work(&app, move |app| {
+        let _guard = begin(&app.send)?;
+        let d = app.data();
+        let made = d.made.iter().find(|m| made_id(m) == id).context("That copy isn't in the app any more")?;
+        anyhow::ensure!(!d.roms.iter().any(|r| r.path == made.path), "That file isn't a copy the app made");
+        if let (Some(handheld), Some(card)) = (handheld, card) {
+            for item in app.items(std::slice::from_ref(&id)) {
+                card::remove(item, &card, &app.layout(&handheld)?)?;
+            }
+            app.seen(&handheld, &[], std::slice::from_ref(&id))?;
+        }
+        if made.path.exists() {
+            std::fs::remove_file(&made.path).context("Couldn't remove the copy")?;
+        }
+        {
+            let mut data = app.data.lock().unwrap();
+            data.made.retain(|m| made_id(m) != id);
+            app.store.save("made", &data.made)?;
+        }
+        Ok(app.snapshot(vec![]))
     })
     .await
 }
@@ -484,6 +538,7 @@ fn redirect(_net: &mut Net) {
         _net.dat_base = format!("{base}/dat");
         _net.patch_base = format!("{base}/patches");
         _net.media_base = format!("{base}/media");
+        _net.patch_list = format!("{base}/list");
         _net.ra_gap = Duration::ZERO;
     }
 }
@@ -527,9 +582,10 @@ pub fn run() {
             scan::drop_ignored(&mut roms);
             let data = Data {
                 settings,
+                lists: Arc::new(Lists::cached(&net, &store, &roms)),
                 roms: Arc::new(roms),
                 made: store.load("made").unwrap_or_default(),
-                lists: Arc::default(),
+                sent: store.load("sent").unwrap_or_default(),
             };
             tauri.manage(Arc::new(App {
                 net,
@@ -548,9 +604,9 @@ pub fn run() {
             game_achievements,
             save_settings,
             scan_games,
-            patches,
-            original,
-            search_hacks,
+            offers,
+            remove_copy,
+            android_cores,
             drives,
             unreadable_cards,
             card_layout,

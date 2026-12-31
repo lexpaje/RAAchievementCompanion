@@ -169,6 +169,8 @@ pub struct Report {
     pub kept: Vec<String>,
     pub failed: Vec<(String, String)>,
     pub stopped: bool,
+    /// The games that are on the card now.
+    pub there: Vec<String>,
 }
 
 pub fn plan(items: Vec<Item>, card: &Path, layout: &Layout) -> Result<Plan> {
@@ -289,7 +291,10 @@ pub fn copy(plan: &Plan, replace: bool, job: &Job) -> Result<Report> {
     }
     for item in &plan.items {
         match item.state {
-            State::Same => report.already_there += 1,
+            State::Same => {
+                report.already_there += 1;
+                report.there.push(item.id.clone());
+            }
             State::Different if !replace => report.kept.push(item.title.clone()),
             State::TooBig => report.failed.push((
                 item.title.clone(),
@@ -330,9 +335,24 @@ pub fn copy(plan: &Plan, replace: bool, job: &Job) -> Result<Report> {
                 break;
             }
         }
-        report.copied += usize::from(ok);
+        if ok {
+            report.copied += 1;
+            report.there.push(item.id.clone());
+        }
     }
     Ok(report)
+}
+
+/// Deletes one game from the card, only when it is exactly the file that was sent.
+pub fn remove(item: Item, card: &Path, layout: &Layout) -> Result<()> {
+    ensure!(item.path.is_file() && item.careful, "Only patched copies can be removed");
+    let plan = plan(vec![item], card, layout)?;
+    if let [Planned { state: State::Same, files, .. }] = plan.items.as_slice() {
+        for (_, to, _) in files {
+            fs::remove_file(to).context("Couldn't remove the copy from the card")?;
+        }
+    }
+    Ok(())
 }
 
 /// Copies through a temporary name, then reads the copy back to check it.

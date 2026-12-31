@@ -1,312 +1,602 @@
-import { useDeferredValue, useMemo, useState, type ReactNode } from "react";
-import { api, count, type Game, type Progress } from "./api";
-import { Castle, type Score } from "./Castle";
-import { Hints, useBack } from "./device";
-import { Details } from "./Details";
-import type { Sending } from "./App";
-import { Icon } from "./Icon";
+import { useDeferredValue, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { count, type Game, type Kind, type Offer } from "./api";
+import { Nav } from "./App";
+import { useApp } from "./context";
+import { device, enterPage, leavePage, useFocus, useKeys, useLook, usingButtons } from "./device";
+import { Filling } from "./flow";
+import { GamePage, PickPage } from "./GamePage";
+import { Bar, Console, Gear, Go, I, Icon, KindIcon, KindsPage, ListHints, Opt, Page, Points, Sq, groupMark } from "./kit";
 import { List } from "./List";
-import { Blocks } from "./Blocks";
-import { Arrow, Glass, Star } from "./Pixels";
-import type { Runs } from "./PlayWith";
+import {
+  byTitle,
+  cure,
+  groups,
+  kinds,
+  kindSays,
+  kindsIn,
+  kindsMany,
+  ownKinds,
+  plain,
+  region,
+  scoreOf,
+  systemName,
+  type Group,
+  type Info,
+} from "./model";
 
-const filters = {
-  all: "All games",
-  achievements: "With achievements",
-  none: "No achievements",
-  unknown: "Not recognised",
-  patched: "Patched",
-};
-type Filter = keyof typeof filters;
+export type Panel = "ach" | "emu" | "hand" | "remove" | "view" | "kinds" | null;
+type Filter = "all" | "can" | "did" | "no" | "unk";
+type Sort = "patch" | "name" | "near";
+const sorts: Record<Sort, string> = { patch: "Patches first", name: "By name", near: "Nearly finished" };
 
-function matches(g: Game, f: Filter) {
-  switch (f) {
-    case "all":
-      return true;
-    case "achievements":
-      return ["achievements", "other_version", "unverified"].includes(g.status);
-    case "none":
-      return g.status === "no_achievements";
-    case "unknown":
-      return g.status === "not_recognised";
-    case "patched":
-      return g.made_from !== null;
-  }
-}
+type Row = { head: string } | { ghost: Offer } | { game: Game; kid: 0 | 1 | 2 };
+const isHead = (r: Row): r is { head: string } => "head" in r;
+const GHOST = "being made";
+const idOf = (r: Row) => ("head" in r ? r.head : "ghost" in r ? GHOST : r.game.id);
 
-/** Achievements earned so far, by RetroAchievements game id. */
-export type Scores = Map<number, Score>;
-
-export function scoreOf(g: Game, scores: Scores): Score | null {
-  if (g.status !== "achievements" && g.status !== "unverified") return null;
-  const total = g.achievements;
-  return (g.game_id !== null && scores.get(g.game_id)) || (total ? { earned: 0, total } : null);
-}
-
-const words = ["", "last", "last two", "last three", "last four", "last five", "last six", "last seven", "last eight", "last nine", "last ten"];
-function cheer(g: Game, s: Score | null): string {
-  if (!s) {
-    if (g.status === "other_version") return "Achievements for another version";
-    if (g.status === "not_checked") return "Connect RetroAchievements in Settings";
-    return g.status === "not_recognised" ? "Not recognised" : "No achievements for this one";
-  }
-  const left = s.total - s.earned;
-  if (left <= 0) return "Every window is lit";
-  if (!s.earned) return "Earn one to light the first window";
-  return left <= 10 ? `Light the ${words[left]} window${left === 1 ? "" : "s"}` : `${left} windows to light`;
-}
-
-export function Games(props: {
-  games: Game[];
-  scores: Scores;
-  hasKey: boolean;
-  scanning: boolean;
-  progress: Progress | null;
-  picker: ReactNode;
-  here: boolean;
-  target: ReactNode;
-  handheld: string | null;
-  on: Runs;
-  onSend: (s: Sending) => void;
-  onFolder: () => void;
-  /** A game to open first. */
-  first: string | null;
-}) {
-  const { games, scores, scanning, progress } = props;
+export function Games({ band }: { band: ReactNode }) {
+  const app = useApp();
+  const { state, info, scores, flow, selected, setOpen } = app;
+  const { games } = state;
+  const look = useLook();
+  const { zone } = useFocus();
   const [text, setText] = useState("");
+  const [searching, setSearching] = useState(false);
   const [filter, setFilter] = useState<Filter>("all");
+  /** Only one kind of patch, among those that can be patched or are. */
+  const [kind, setKind] = useState<Kind | null>(null);
   const [system, setSystem] = useState("");
-  const [current, setCurrent] = useState(props.first);
-  // Small windows show either the list or the chosen game.
-  const [open, setOpen] = useState(false);
-  const [picking, setPicking] = useState(false);
-  const [picked, setPicked] = useState<Set<string>>(new Set());
-  const search = useDeferredValue(text.trim().toLowerCase());
+  const [sort, setSort] = useState<Sort>("patch");
+  const [panel, setPanel] = useState<Panel>(null);
+  const [picked, setPicked] = useState<Set<string> | null>(null);
+  const [letter, setLetter] = useState<string | null>(null);
+  const search = useDeferredValue(plain(text.trim()));
+  const list = useRef<HTMLDivElement>(null);
 
-  const present = useMemo(() => {
-    const names = new Map(games.map((g) => [g.system, g.system_name]));
-    return [...names].sort((a, b) => a[1].localeCompare(b[1]));
-  }, [games]);
-  const shown = useMemo(
-    () =>
-      games.filter(
-        (g) =>
-          matches(g, filter) &&
-          (!system || g.system === system) &&
-          (!search || `${g.title} ${g.file}`.toLowerCase().includes(search)),
-      ),
-    [games, filter, system, search],
-  );
-  const chosen = shown.find((g) => g.id === current) ?? shown[0];
-  const available = (Object.keys(filters) as Filter[]).filter(
-    (f) => f !== "patched" || games.some((g) => g.made_from),
-  );
-  useBack(open, () => setOpen(false));
+  const kindOf = useMemo(() => new Map(app.offers?.map((o) => [o.file, o.kind])), [app.offers]);
+  const show = (f: Filter) => (setFilter(f), setKind(null));
+  const making = flow.now?.is === "busy" && flow.now.offer ? flow.now : null;
+  const rows = useMemo(() => {
+    const hit = (g: Game) => !search || plain(`${g.title} ${g.file}`).includes(search);
+    const fits = (g: Game) => !system || g.system === system;
+    const group = (g: Game) => info.get(g.id)!.group;
+    const ofKind = (copy: Game) => !kind || filter !== "did" || kindOf.get(copy.offer!) === kind;
+    const inFilter = (g: Game) => {
+      const { group, copies, left } = info.get(g.id)!;
+      if (filter === "did") return group === "copy" ? ofKind(g) : copies.some(ofKind);
+      return filter === "all" || (group === filter && (!kind || left.some((o) => o.kind === kind)));
+    };
+    const byName = [...games].sort((a, b) => byTitle(a.title, b.title));
+    if (sort === "near") {
+      const part = (g: Game) => {
+        const s = scoreOf(g, scores);
+        return s && s.earned < s.total ? s.earned / s.total : -1;
+      };
+      return byName
+        .filter((g) => part(g) >= 0 && fits(g) && hit(g) && (filter === "did" ? group(g) === "copy" && ofKind(g) : inFilter(g)))
+        .sort((a, b) => part(b) - part(a))
+        .map((game): Row => ({ game, kid: 0 }));
+    }
+    const out: Row[] = [];
+    const add = (g: Game) => {
+      const copies = info.get(g.id)!.copies.filter(ofKind);
+      if (!hit(g)) return void copies.filter(hit).forEach((game) => out.push({ game, kid: 0 }));
+      out.push({ game: g, kid: 0 });
+      copies.forEach((game, i) => out.push({ game, kid: i ? 2 : 1 }));
+      if (making?.game?.id === g.id && !copies.some((c) => c.offer === making.offer!.file)) out.push({ ghost: making.offer! });
+    };
+    const tops = byName.filter((g) => !g.original && fits(g) && inFilter(g));
+    if (sort === "patch" && !search && filter === "all")
+      for (const k of ["can", "did", "no", "unk"] as const) {
+        const some = tops.filter((g) => group(g) === k || (k === "did" && group(g) === "copy"));
+        if (some.length) out.push({ head: groups[k] });
+        some.forEach(add);
+      }
+    else tops.forEach(add);
+    return out;
+  }, [games, info, scores, search, system, sort, filter, kind, kindOf, making?.game?.id, making?.offer?.file]);
 
-  const toggle = (id: string) =>
-    setPicked((old) => {
-      const next = new Set(old);
-      if (!next.delete(id)) next.add(id);
-      return next;
-    });
-  const stopPicking = () => {
-    setPicking(false);
-    setPicked(new Set());
+  const totals = useMemo(() => {
+    const n: Record<Group, number> = { can: 0, did: 0, copy: 0, no: 0, unk: 0 };
+    for (const i of info.values()) n[i.group]++;
+    return n;
+  }, [info]);
+  const filters: [Filter, string, number][] = [
+    ["all", "All", games.length],
+    ["can", groups.can, totals.can],
+    ["did", groups.did, totals.copy],
+    ["no", groups.no, totals.no],
+    ...(totals.unk ? [["unk", groups.unk, totals.unk] as [Filter, string, number]] : []),
+  ];
+
+  const ofKinds = useMemo(() => {
+    const n = new Map<Kind, number>();
+    const add = (k: Kind | undefined) => k && n.set(k, (n.get(k) ?? 0) + 1);
+    for (const g of games)
+      if (filter === "did") g.made_from && add(kindOf.get(g.offer!));
+      else if (info.get(g.id)!.group === "can") kindsIn(info.get(g.id)!.left).forEach(add);
+    return n;
+  }, [games, info, filter, kindOf]);
+  const chooseKind = (k: Kind | null) => {
+    setKind(k === kind ? null : k);
+    if (k && filter !== "did") setFilter("can");
   };
 
-  if (!games.length) {
+  const shown = rows.filter((r) => !isHead(r));
+  const ghost = making && flow.now?.shown && rows.some((r) => "ghost" in r);
+  const at = (ghost && rows.find((r) => "ghost" in r)) || shown.find((r) => idOf(r) === selected) || shown[0];
+  const chosen = at && "game" in at ? at.game : null;
+
+  // Another game means its own page again.
+  useEffect(() => setPanel((p) => (p === "view" || p === "kinds" ? p : null)), [selected]);
+
+  const select = (r: Row) => {
+    if (isHead(r) || idOf(r) === (at && idOf(at))) return;
+    if ("ghost" in r) return flow.show(true);
+    flow.show(false);
+    app.select(r.game.id);
+  };
+  const openPanel = (p: Panel) => {
+    setPanel(p);
+    setOpen(true);
+    enterPage();
+  };
+  const closePanel = () => {
+    const back = panel;
+    setPanel(null);
+    if (back === "view" || back === "kinds") return (setOpen(false), leavePage());
+    enterPage();
+  };
+  const clear = () => (setText(""), setSystem(""), show("all"), setSearching(false));
+  const jump = (by: 1 | -1) => {
+    const all = shown.filter((r) => "game" in r) as { game: Game }[];
+    let i = all.findIndex((r) => r.game.id === chosen?.id);
+    const first = (n: number) => all[n]?.game.title[0]?.toUpperCase();
+    const from = first(i);
+    while (all[i] && first(i) === from) i += by;
+    if (!all[i]) return;
+    app.select(all[i].game.id);
+    setLetter(first(i)!);
+    // The row is drawn once the list has moved there.
+    setTimeout(leavePage, 60);
+  };
+  useEffect(() => {
+    if (!letter) return;
+    const timer = setTimeout(() => setLetter(null), 700);
+    return () => clearTimeout(timer);
+  }, [letter, selected]);
+
+  const inPage = zone === "page" || (look.solo && app.open);
+  const plainPage = !panel && !flow.now?.shown;
+  useKeys({
+    x: () => {
+      if (inPage) return chosen && plainPage && openPanel("emu");
+      setSearching(true);
+      setTimeout(() => list.current?.querySelector<HTMLInputElement>(".seek input")?.focus(), 50);
+    },
+    y: () => (inPage ? chosen?.game_id && plainPage && openPanel("ach") : openPanel("view")),
+    l2: () => !inPage && jump(-1),
+    r2: () => !inPage && jump(1),
+  });
+  useKeys({ b: clear }, (searching || !!text) && !inPage);
+  useKeys({ b: closePanel }, !!panel && !flow.now?.shown);
+  useKeys({ b: () => setPicked(null) }, !!picked);
+
+  if (!games.length)
     return (
-      <div className="center">
-        {scanning ? (
-          <Working progress={progress} />
-        ) : (
-          <>
-            <h1>No games yet</h1>
-            <p>Choose the folder where you keep your own games. They are only read, never changed.</p>
-            <button className="main" onClick={props.onFolder}>
-              Choose folder
-            </button>
-          </>
-        )}
-      </div>
-    );
-  }
-
-  const score = chosen ? scoreOf(chosen, scores) : null;
-  return (
-    <div className={open && chosen ? "games open" : "games"}>
-      <header className="scene">
-        <Castle castles={[score ?? { earned: 0, total: 0 }]} />
-        {chosen && (
-          <div className="hero">
-            <h1 className={chosen.title.length <= 14 ? "big" : chosen.title.length <= 36 ? "" : "small"}>{chosen.title}</h1>
-            {score && (
-              <p className="score">
-                {score.earned}/{score.total}
-              </p>
+      <>
+        <div className="left">
+          <Nav />
+          {band}
+          <div className="mt">
+            {app.scanning ? (
+              <>
+                <h1>Reading your games</h1>
+                <p>The first time can take a few minutes. Your files are only read, never changed.</p>
+              </>
+            ) : (
+              <>
+                <h1>No games yet</h1>
+                <p>
+                  Choose the folder where you keep your own games. Tassei only reads them. It never changes, moves or deletes
+                  them.
+                </p>
+                <Go look="lt" onClick={app.chooseFolder}>
+                  Choose folder
+                </Go>
+              </>
             )}
-            <p className="cheer">{cheer(chosen, score)}</p>
           </div>
-        )}
-      </header>
-      <section className="browse">
-        <header>
-          <label className="search">
-            <Glass />
-            <input
-              type="search"
-              placeholder="Search"
-              aria-label="Search games"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          </label>
-          <select aria-label="Show" value={filter} onChange={(e) => setFilter(e.target.value as Filter)}>
-            {available.map((f) => (
-              <option key={f} value={f}>
-                {filters[f]}
-              </option>
-            ))}
-          </select>
-          <select aria-label="System" value={system} onChange={(e) => setSystem(e.target.value)}>
-            <option value="">All systems</option>
-            {present.map(([id, name]) => (
-              <option key={id} value={id}>
-                {name}
-              </option>
-            ))}
-          </select>
-          <button className="link" hidden={props.here} onClick={() => (picking ? stopPicking() : setPicking(true))}>
-            {picking ? "Cancel" : "Select"}
-          </button>
-        </header>
-        {scanning && <Working progress={progress} small />}
-        {shown.length ? (
-          <List
-            items={shown}
-            label="Games"
-            id={(g) => g.id}
-            selected={picking ? null : chosen.id}
-            onFocus={(g) => !picking && setCurrent(g.id)}
-            onOpen={(g) => {
-              if (picking) return toggle(g.id);
-              setCurrent(g.id);
-              setOpen(true);
-            }}
-            lead={
-              picking
-                ? (g) => (
-                    <input
-                      type="checkbox"
-                      tabIndex={-1}
-                      aria-label={`Select ${g.title}`}
-                      checked={picked.has(g.id)}
-                      onChange={() => toggle(g.id)}
-                    />
-                  )
-                : undefined
-            }
-          >
-            {(g) => <GameRow game={g} score={scoreOf(g, scores)} />}
-          </List>
-        ) : (
-          <p className="empty">
-            Nothing matches.{" "}
-            <button
-              className="link"
-              onClick={() => {
-                setText("");
-                setSystem("");
-                setFilter("all");
-              }}
-            >
-              Show all games
-            </button>
-          </p>
-        )}
-        {picking && (
-          <footer>
-            <button className="link" onClick={() => setPicked(new Set(shown.map((g) => g.id)))}>
-              Select all {shown.length.toLocaleString()}
-            </button>
-            <span className="grow" />
-            {props.picker}
-            <button
-              className="main"
-              disabled={!picked.size}
-              onClick={() => {
-                props.onSend({ ids: [...picked], patch: null, title: count(picked.size, "game"), icon: null, system: null });
-                stopPicking();
-              }}
-            >
-              Send {picked.size || ""}
-            </button>
-          </footer>
-        )}
-      </section>
-      {chosen && !picking && (
-        <Details
-          key={chosen.id}
-          game={chosen}
-          hasKey={props.hasKey}
-          here={props.here}
-          target={props.target}
-          handheld={props.handheld}
-          on={props.on}
-          onSend={props.onSend}
-          onClose={() => setOpen(false)}
-        />
-      )}
-      {open ? <Hints a="Choose" b="Back" /> : <Hints a="Open" x="Search" y="System" />}
-    </div>
-  );
-}
+          <ListHints of={[["A", app.scanning ? "" : "Choose folder"]]} />
+        </div>
+        <Legend />
+      </>
+    );
 
-function GameRow({ game: g, score }: { game: Game; score: Score | null }) {
-  const done = score && score.earned >= score.total;
+  const sy = system && app.owned.find((s) => s.id === system);
+  const showing = [
+    kind ? kindsMany[kind] : filter !== "all" && groups[filter],
+    sy && systemName({ system: sy.id, system_name: sy.name }, true),
+  ]
+    .filter(Boolean)
+    .join(", ");
+  const seek = (
+    <label className="seek">
+      <I n="search" />
+      <input
+        placeholder={device ? "Search your games" : "Search"}
+        aria-label="Search your games"
+        value={text}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => setText(e.target.value)}
+        onBlur={() => !text && setSearching(false)}
+        onKeyDown={(e) =>
+          (e.key === "Enter" || e.key === "ArrowDown") &&
+          (e.preventDefault(), e.currentTarget.blur(), document.documentElement.classList.add("pad"), leavePage())
+        }
+      />
+    </label>
+  );
   return (
     <>
-      <Arrow />
-      <Icon path={g.icon} />
-      <b className="name">{g.title}</b>
-      <small className="where">
-        {g.system_name}
-        {g.made_from ? ", patched" : g.tags && ` ${g.tags}`}
-      </small>
-      {score ? (
-        <span className="number" title={g.by_name ? "Identified by file name only" : undefined}>
-          {done && <Star />}
-          {score.earned}/{score.total}
-          <span className="sr">{done ? " achievements, finished" : " achievements"}</span>
-        </span>
+      <div className="left" ref={list}>
+        <Nav>
+          {seek}
+          <Pop
+            className="sys"
+            label={sy ? sy.name : "All systems"}
+            options={[["", "All systems"], ...app.owned.map((s): [string, string] => [s.id, s.name])]}
+            value={system}
+            onChoose={setSystem}
+            picture={(id) => id && <Console of={id} />}
+          />
+        </Nav>
+        {searching && device ? (
+          <div className="chips find">
+            {seek}
+            <span>{count(shown.length, "game")}</span>
+          </div>
+        ) : (
+          <div className="chips">
+            {filters.map(([k, name, n]) => (
+              <button
+                key={k}
+                className={filter === k ? "on" : ""}
+                aria-pressed={filter === k}
+                aria-label={`${name} ${n}`}
+                title={name}
+                onClick={() => show(k)}
+              >
+                {k !== "all" && <Sq k={groupMark[k]} />}
+                {k !== "unk" && <span className="word">{name}</span>} <b>{n.toLocaleString()}</b>
+              </button>
+            ))}
+            {!device && (
+              <span className="tools">
+                <Pop
+                  label={sorts[sort]}
+                  options={Object.entries(sorts) as [string, string][]}
+                  value={sort}
+                  onChoose={(v) => setSort(v as Sort)}
+                />
+                <button onClick={() => (setPicked(picked ? null : new Set()), setOpen(false))}>
+                  {picked ? "Cancel" : "Select"}
+                </button>
+              </span>
+            )}
+          </div>
+        )}
+        {(filter === "can" || filter === "did") && !searching && (
+          <div className="chips kinds">
+            {ownKinds.map((k) => (
+              <button key={k} className={kind === k ? "on" : ""} aria-pressed={kind === k} onClick={() => chooseKind(k)}>
+                <Sq k={filter} kind={k} />
+                <span>{kinds[k]}</span> <b>{(ofKinds.get(k) ?? 0).toLocaleString()}</b>
+              </button>
+            ))}
+          </div>
+        )}
+        {kind && !searching && <p className="say">{kindSays(kind)}</p>}
+        {band}
+        {at ? (
+          <List
+            items={rows}
+            label="Games"
+            className={picked ? "pick" : ""}
+            id={idOf}
+            isHeading={isHead}
+            selected={picked ? null : idOf(at)}
+            onSelect={(r) => !picked && usingButtons() && select(r)}
+            onOpen={(r) => {
+              if (isHead(r)) return;
+              if (picked && "game" in r) {
+                const next = new Set(picked);
+                if (!next.delete(r.game.id)) next.add(r.game.id);
+                return setPicked(next);
+              }
+              select(r);
+              setOpen(true);
+              if (usingButtons()) enterPage();
+            }}
+            rowClass={(r) => ("ghost" in r ? "kid" : "game" in r && r.kid ? (r.kid === 2 ? "kid next" : "kid") : "")}
+            heading={(r) =>
+              isHead(r) && (
+                <>
+                  <b>{r.head}</b>
+                  {r.head === groups.can && (
+                    <button className="kl" tabIndex={-1} title="What these mean" onClick={() => openPanel("kinds")}>
+                      {ownKinds.map((k) => (
+                        <span key={k}>
+                          <KindIcon of={k} />
+                          <span>{kinds[k]}</span>
+                        </span>
+                      ))}
+                    </button>
+                  )}
+                </>
+              )
+            }
+          >
+            {(r) =>
+              isHead(r) ? null : "ghost" in r ? (
+                <Ghost offer={r.ghost} part={making?.part ?? 0} />
+              ) : (
+                <GameRow game={r.game} info={info.get(r.game.id)!} kid={!!r.kid} tick={picked && picked.has(r.game.id)} />
+              )
+            }
+          </List>
+        ) : (
+          <div className="mt">
+            <h1>{text ? `Nothing matches “${text}”` : "Nothing to show"}</h1>
+            <p>{text ? "Check the spelling, or look in all systems." : "None of your games fit this choice."}</p>
+            <Go look="lt" onClick={clear}>
+              Show all games
+            </Go>
+          </div>
+        )}
+        {picked && look.solo && (
+          <div className="picked">
+            <Go look="lt" disabled={!picked.size} onClick={() => setOpen(true)}>
+              {picked.size ? `${count(picked.size, "game")} selected, continue` : "Select games"}
+            </Go>
+          </div>
+        )}
+        {letter && <b className="letter">{letter}</b>}
+        <ListHints
+          of={[
+            ["A", ""],
+            ["X", "Search"],
+            ["Y", showing || "Show and order"],
+            ["L2 R2", "Next letter"],
+          ]}
+        />
+      </div>
+      {picked ? (
+        <PickPage
+          picked={picked}
+          onBack={() => (look.solo ? setOpen(false) : setPicked(null))}
+          onDone={() => setPicked(null)}
+          onAll={() => setPicked(new Set(shown.flatMap((r) => ("game" in r ? [r.game.id] : []))))}
+        />
+      ) : panel === "kinds" ? (
+        <KindsPage onBack={closePanel} />
+      ) : panel === "view" ? (
+        <Page
+          className="one slim"
+          back
+          onBack={closePanel}
+          top={<h1 className="s">Show</h1>}
+          hints={[
+            ["A", ""],
+            ["B", "Back"],
+          ]}
+        >
+          {filters.map(([k, name, n]) => (
+            <Opt key={k} on={filter === k} title={name} side={n.toLocaleString()} onChoose={() => show(k)} />
+          ))}
+          <h2>Kind of patch</h2>
+          <Opt on={!kind} title="Every kind" onChoose={() => setKind(null)} />
+          {ownKinds.map((k) => (
+            <Opt
+              key={k}
+              on={kind === k}
+              title={kindsMany[k]}
+              side={(ofKinds.get(k) ?? 0).toLocaleString()}
+              onChoose={() => kind !== k && chooseKind(k)}
+            />
+          ))}
+          <h2>Order</h2>
+          {(Object.keys(sorts) as Sort[]).map((k) => (
+            <Opt key={k} on={sort === k} title={sorts[k]} onChoose={() => setSort(k)} />
+          ))}
+          <h2>System</h2>
+          <Opt on={!system} title="All systems" onChoose={() => setSystem("")} />
+          {app.owned.map((s) => (
+            <Opt key={s.id} on={system === s.id} title={s.name} onChoose={() => setSystem(s.id)} />
+          ))}
+        </Page>
       ) : (
-        <small className="number">
-          {{ other_version: "other version", not_recognised: "not recognised", not_checked: "not checked" }[
-            g.status as string
-          ] ?? "none"}
-        </small>
+        <GamePage key={chosen?.id ?? "none"} game={chosen} panel={panel} onPanel={openPanel} onBack={closePanel} />
       )}
     </>
   );
 }
 
-function Working({ progress: p, small }: { progress: Progress | null; small?: boolean }) {
-  const naming = p?.task === "lists";
+/** A small menu under a word. */
+export function Pop(props: {
+  label: string;
+  options: [id: string, name: string][];
+  value: string;
+  onChoose: (id: string) => void;
+  className?: string;
+  picture?: (id: string) => ReactNode;
+}) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLSpanElement>(null);
+  useKeys({ b: () => setOpen(false) }, open);
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: Event) => !box.current?.contains(e.target as Node) && setOpen(false);
+    addEventListener("pointerdown", away);
+    addEventListener("focusin", away);
+    return () => (removeEventListener("pointerdown", away), removeEventListener("focusin", away));
+  }, [open]);
   return (
-    <div className={small ? "working small" : "working"}>
-      {!small && <h1>{naming ? "Naming your games" : "Reading your games"}</h1>}
-      <Blocks label="Reading your games" done={p?.done} total={p?.total} />
-      {small ? (
-        <span>{naming ? "Updating names" : "Looking for changes"}</span>
-      ) : (
-        <p>
-          {p && !naming ? `${p.done.toLocaleString()} of ${p.total.toLocaleString()}. ` : ""}
-          The first time can take a few minutes. Your files are only read, never changed.
-        </p>
-      )}
-      <button className="link" onClick={() => api.stop("scan")}>
-        Stop
+    <span className="popper" ref={box}>
+      <button aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}>
+        <span className="word">{props.label}</span>
+        <I n="down" />
       </button>
-    </div>
+      {open && (
+        <div className={`pop ${props.className ?? ""}`} role="menu">
+          {props.options.map(([id, name]) => (
+            <button
+              key={id}
+              role="menuitemradio"
+              aria-checked={id === props.value}
+              onClick={() => (props.onChoose(id), setOpen(false))}
+            >
+              <i>{id === props.value && <I n="check" />}</i>
+              {props.picture && <i className="cc">{props.picture(id)}</i>}
+              {name}
+            </button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
+function Ghost({ offer, part }: { offer: Offer; part: number }) {
+  return (
+    <>
+      <Filling path={offer.icon} part={part} />
+      <span className="nm">
+        <b>{offer.title}</b>
+        <small>New copy, being made</small>
+      </span>
+      <span className="mk can">
+        <Sq k="can" />
+        <span>{Math.round(part * 100)}%</span>
+      </span>
+      <span className="ach">
+        <Bar part={part} />
+      </span>
+    </>
+  );
+}
+
+function GameRow({ game: g, info, kid, tick }: { game: Game; info: Info; kid: boolean; tick: boolean | null }) {
+  const { offers, state, scores, isOn, hand, info: all } = useApp();
+  const { brief } = useLook();
+  const score = scoreOf(g, scores);
+  const kind = g.offer && offers?.find((o) => o.file === g.offer)?.kind;
+  const left = kindsIn(info.left);
+  const one = info.left.length === 1 ? kinds[left[0]] : `${info.left.length} ${kindsMany[left[0]]?.toLowerCase()}`;
+  const heals = cure(g, info);
+  return (
+    <>
+      {tick !== null && <i className={tick ? "ck on" : "ck"}>{tick && <I n="check" />}</i>}
+      <Icon path={g.icon} />
+      <span className="nm">
+        <b>{g.title}</b>
+        <small>
+          {kid && kind && (
+            <i className="kg">
+              <KindIcon of={kind} />
+            </i>
+          )}
+          <span>
+            {g.made_from
+              ? kid
+                ? kind
+                  ? `${kinds[kind]}, patched copy`
+                  : "Patched copy"
+                : `Copy of ${g.original ? (state.games.find((o) => o.id === g.original)?.title ?? g.made_from) : g.made_from}`
+              : [systemName(g, brief), region(g.tags)].filter(Boolean).join(", ")}
+          </span>
+          {!brief && isOn(g) && (
+            <i className="hmk" title={`On ${hand?.name}`}>
+              <Gear n={/duo/i.test(hand?.name ?? "") ? "mark-duo" : "mark-wide"} c="" />
+            </i>
+          )}
+        </small>
+      </span>
+      {info.group === "copy" ? (
+        <span className="mk did">
+          <Sq k="did" />
+          <span>Patched</span>
+        </span>
+      ) : info.group === "can" ? (
+        <span className={left.length > 1 ? "mk can ks" : "mk can"} title={left.map((k) => kinds[k]).join(", ")}>
+          {left.map((k) => (
+            <Sq key={k} k="can" kind={k} />
+          ))}
+          {left.length > 1 ? <span className="vh">{left.map((k) => kinds[k]).join(", ")}</span> : <span>{one}</span>}
+        </span>
+      ) : info.group === "did" ? (
+        <span className="mk was">Original</span>
+      ) : (
+        <span className={`mk ${info.group}`} title={groups[info.group]}>
+          <Sq k={groupMark[info.group]} />
+          {info.group === "unk" && g.status !== "not_recognised" && !brief ? (
+            "Not checked"
+          ) : (
+            <span className="vh">{groups[info.group]}</span>
+          )}
+        </span>
+      )}
+      {score ? (
+        <span className="ach" title={g.by_name ? "Identified by file name only" : undefined}>
+          {!brief && <Bar part={score.earned / score.total} />}
+          <Points score={score} />
+        </span>
+      ) : heals ? (
+        <span className="ach pe">Patch to earn {heals.achievements}</span>
+      ) : (
+        <span className="ach q">
+          {g.status === "not_checked"
+            ? ""
+            : g.status === "not_recognised"
+              ? brief
+                ? "Unknown"
+                : "Not recognised"
+              : g.status === "other_version"
+                ? info.copies.some((c) => all.get(c.id) && c.game_id === g.game_id)
+                  ? "Earn in the copy"
+                  : "Other version"
+                : brief
+                  ? "None"
+                  : "No achievements"}
+        </span>
+      )}
+    </>
+  );
+}
+
+/** What the marks mean, while there is no game to show. */
+function Legend() {
+  const says: [Exclude<Filter, "all">, string][] = [
+    ["can", "The symbol shows the kind: hack, improvement, translation or subset."],
+    ["did", "A new copy Tassei made. It sits right under your original."],
+    ["no", "The game plays as it is."],
+    ["unk", "Tassei couldn't look yet, or doesn't recognise the file."],
+  ];
+  return (
+    <Page
+      top={<h1 className="s">What the marks mean</h1>}
+      foot={<p className="tip">Tassei looks for patches in RetroAchievements' own collection.</p>}
+    >
+      {says.map(([k, text]) => (
+        <div className="lg" key={k}>
+          <Sq k={groupMark[k]} />
+          <span>
+            <b>{groups[k]}</b>
+            {text}
+          </span>
+        </div>
+      ))}
+    </Page>
   );
 }

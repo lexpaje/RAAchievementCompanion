@@ -3,6 +3,7 @@
 use crate::names::{is_tagged, key, plain, ra_keys, subset};
 use crate::net::{DatRom, Net, RaGame};
 use crate::scan::Rom;
+use crate::offers::{self, Listed, Offer};
 use crate::store::{Made, Store};
 use crate::systems::{self, System};
 use crate::Job;
@@ -45,22 +46,29 @@ pub struct Game {
     pub patchable: bool,
     /// Made by this app; holds the name of the original.
     pub made_from: Option<String>,
+    /// The id of that original, while it is still there.
+    pub original: Option<String>,
+    /// The file in the collection it was made with.
+    pub offer: Option<String>,
     /// The patch it was made with; the name usually holds the author.
     pub patch: Option<String>,
     pub error: Option<String>,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PatchKind {
     Translation,
     Hack,
-    Bonus,
-    Fix,
+    /// Extra achievements that need a game of their own.
+    Subset,
+    /// The same game, but nicer to play, fixes included.
+    Improvement,
+    /// The collection doesn't say clearly, such as new colours or another file format.
     Other,
 }
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
+#[derive(Debug, Clone)]
 pub struct PatchOption {
     pub system: String,
     pub game_id: u32,
@@ -68,16 +76,16 @@ pub struct PatchOption {
     pub md5: String,
     pub name: String,
     pub url: String,
-    pub kind: PatchKind,
-    pub language: Option<String>,
-    #[serde(default)]
-    pub made: bool,
+    /// Its place in the collection.
+    pub file: String,
 }
 
 #[derive(Default)]
 pub struct Lists {
     dats: HashMap<&'static str, Dat>,
     ra: HashMap<&'static str, RaIndex>,
+    /// The names in RetroAchievements' patch collection.
+    files: Option<Vec<Listed>>,
 }
 
 #[derive(Default)]
@@ -91,9 +99,8 @@ pub struct RaIndex {
     pub games: Vec<RaGame>,
     hashes: HashMap<String, usize>,
     /// Main entries only, not hacks or bonus sets.
-    titles: HashMap<String, usize>,
-    /// Bonus sets by the title of the game they belong to.
-    subsets: HashMap<String, Vec<usize>>,
+    pub titles: HashMap<String, usize>,
+    ids: HashMap<u32, usize>,
 }
 
 impl Dat {
@@ -112,14 +119,15 @@ impl Dat {
 }
 
 impl RaIndex {
-    fn new(games: Vec<RaGame>) -> Self {
+    pub fn new(games: Vec<RaGame>) -> Self {
         let mut index = RaIndex {
             hashes: HashMap::new(),
             titles: HashMap::new(),
-            subsets: HashMap::new(),
+            ids: HashMap::new(),
             games: vec![],
         };
         for (i, g) in games.iter().enumerate() {
+            index.ids.insert(g.id, i);
             let sub = subset(&g.title);
             for h in &g.hashes {
                 // A file can belong to a game and its bonus set; prefer the game.
@@ -129,11 +137,7 @@ impl RaIndex {
                     index.hashes.entry(h.clone()).or_insert(i);
                 }
             }
-            if let Some((base, _)) = sub {
-                for k in ra_keys(base) {
-                    index.subsets.entry(k).or_default().push(i);
-                }
-            } else if !is_tagged(&g.title) {
+            if sub.is_none() && !is_tagged(&g.title) {
                 for k in ra_keys(&g.title) {
                     index.titles.entry(k).or_insert(i);
                 }
@@ -143,25 +147,8 @@ impl RaIndex {
         index
     }
 
-    fn game(&self, id: u32) -> Option<&RaGame> {
-        self.games.iter().find(|g| g.id == id)
-    }
-
-    /// The game itself and its bonus sets.
-    fn family(&self, id: u32) -> Vec<&RaGame> {
-        let Some(game) = self.game(id) else {
-            return vec![];
-        };
-        let mut seen = HashSet::from([id]);
-        let mut out = vec![game];
-        for k in ra_keys(&game.title) {
-            for &i in self.subsets.get(&k).into_iter().flatten() {
-                if seen.insert(self.games[i].id) {
-                    out.push(&self.games[i]);
-                }
-            }
-        }
-        out
+    pub fn game(&self, id: u32) -> Option<&RaGame> {
+        self.ids.get(&id).map(|&i| &self.games[i])
     }
 }
 
@@ -214,8 +201,30 @@ impl Lists {
                 lists.ra.insert(system.id, RaIndex::new(g));
             }
         }
+        if used.iter().any(|s| s.patchable) {
+            lists.files = match net.patch_files(store, fresh) {
+                Ok(files) => Some(files),
+                Err(e) => {
+                    problems.insert(format!("Patches couldn't be checked: {e:#}."));
+                    net.patch_files_cached(store)
+                }
+            };
+        }
         job.progress(used.len(), used.len());
         Ok((lists, problems.into_iter().collect()))
+    }
+
+    /// What the app already has from an earlier time, without asking anyone.
+    pub fn cached(net: &Net, store: &Store, roms: &[Rom]) -> Lists {
+        let mut lists = Lists { files: net.patch_files_cached(store), ..Lists::default() };
+        for system in used_systems(roms) {
+            let known = system.dats.iter().flat_map(|path| net.dat_cached(store, path).unwrap_or_default());
+            lists.dats.insert(system.id, Dat::new(known.collect()));
+            if let Some(games) = system.ra_id.and_then(|id| net.ra_games_cached(store, id)) {
+                lists.ra.insert(system.id, RaIndex::new(games));
+            }
+        }
+        lists
     }
 
     /// Lists built from data already at hand, for tests.
@@ -249,6 +258,8 @@ impl Lists {
                 icon: icon(listed),
                 patchable: false,
                 made_from: Some(m.made_from.clone()),
+                original: roms.iter().find(|r| r.system_fits(&m.system) && r.stem() == m.made_from).map(|r| r.id.clone()),
+                offer: Some(m.file.clone()).filter(|f| !f.is_empty()),
                 patch: Some(m.patch.clone()).filter(|p| !p.is_empty()),
                 error: None,
             });
@@ -325,85 +336,36 @@ impl Lists {
             icon: icon(found),
             patchable: system.is_some_and(|s| s.patchable),
             made_from: None,
+            original: None,
+            offer: None,
             patch: None,
             error: rom.error.clone(),
         }
     }
 
-    /// Patched versions of one RetroAchievements game, including its bonus sets.
-    pub fn patches(
-        &self,
-        system: &str,
-        game_id: u32,
-        net: &Net,
-        store: &Store,
-        key: &str,
-        made: &[Made],
-    ) -> Result<Vec<PatchOption>> {
-        let Some(ra) = self.ra.get(system) else {
-            return Ok(vec![]);
-        };
-        let mut out = Vec::new();
-        for game in ra.family(game_id) {
-            for h in net.ra_hashes(store, game.id, key)? {
-                let Some(url) = h.patch_url else { continue };
-                let (kind, language) = classify(&url, &game.title);
-                out.push(PatchOption {
-                    system: system.into(),
-                    game_id: game.id,
-                    game_title: game.title.clone(),
-                    made: made.iter().any(|m| m.md5 == h.md5 && m.path.is_file()),
-                    name: if h.name.is_empty() { tidy(&game.title) } else { h.name },
-                    md5: h.md5,
-                    url,
-                    kind,
-                    language,
-                });
-            }
-        }
-        Ok(out)
+    /// Everything that can be patched, or None while the collection's list isn't here.
+    pub fn offers(&self) -> Option<Vec<Offer>> {
+        Some(offers::offers(self.files.as_ref()?, &self.ra))
     }
 
-    /// Hacks and other fan-made versions have entries of their own, so they are found by title.
-    pub fn search_hacks(&self, text: &str, only: Option<&str>) -> Vec<Hack> {
-        let words: Vec<String> = text.to_lowercase().split_whitespace().map(Into::into).collect();
-        let mut out = Vec::new();
-        let wanted = |s: &&System| s.patchable && only.is_none_or(|o| o == s.id);
-        for system in systems::SYSTEMS.iter().filter(wanted) {
-            let Some(ra) = self.ra.get(system.id) else { continue };
-            for g in &ra.games {
-                let title = g.title.to_lowercase();
-                if g.achievements > 0
-                    && title.starts_with("~hack~")
-                    && subset(&g.title).is_none()
-                    && words.iter().all(|w| title.contains(w.as_str()))
-                {
-                    out.push(Hack {
-                        game_id: g.id,
-                        title: tidy(&g.title),
-                        system: system.id,
-                        system_name: system.name,
-                        achievements: g.achievements,
-                        points: g.points,
-                        icon: icon(Some(g)),
-                    });
-                }
-            }
-        }
-        out.sort_by_cached_key(|h| h.title.to_lowercase());
-        out
+    /// The versions of a game that one file in the collection makes, as RetroAchievements lists them.
+    pub fn patches(&self, offer: &Offer, net: &Net, store: &Store, key: &str) -> Result<Vec<PatchOption>> {
+        let found = net.ra_hashes(store, offer.game_id, key)?.into_iter().filter_map(|h| {
+            let url = h.patch_url?;
+            let path = crate::net::patch_path(&url)?;
+            // The first part is the branch.
+            (path.split_once('/')?.1 == offer.file).then(|| PatchOption {
+                system: offer.system.clone(),
+                game_id: offer.game_id,
+                game_title: offer.title.clone(),
+                name: if h.name.is_empty() { offer.title.clone() } else { h.name },
+                md5: h.md5,
+                url,
+                file: offer.file.clone(),
+            })
+        });
+        Ok(found.collect())
     }
-}
-
-#[derive(Debug, Clone, Serialize)]
-pub struct Hack {
-    pub game_id: u32,
-    pub title: String,
-    pub system: &'static str,
-    pub system_name: &'static str,
-    pub achievements: u32,
-    pub points: u32,
-    pub icon: Option<String>,
 }
 
 pub fn made_id(m: &Made) -> String {
@@ -451,49 +413,9 @@ fn move_article(title: &str) -> String {
     }
 }
 
-fn classify(url: &str, title: &str) -> (PatchKind, Option<String>) {
-    let path = crate::net::patch_path(url).unwrap_or_default();
-    let parts: Vec<&str> = path.split('/').collect();
-    let folders = &parts[..parts.len().saturating_sub(1)];
-    for (i, part) in folders.iter().enumerate() {
-        let p = part.to_lowercase();
-        if p.starts_with("translation") {
-            return (PatchKind::Translation, folders.get(i + 1).map(|s| s.to_string()));
-        }
-        if p.starts_with("subset") {
-            return (PatchKind::Bonus, None);
-        }
-        if p.starts_with("hack") {
-            return (PatchKind::Hack, None);
-        }
-        if p.starts_with("fix") || p.starts_with("bug") {
-            return (PatchKind::Fix, None);
-        }
-    }
-    if subset(title).is_some() {
-        (PatchKind::Bonus, None)
-    } else if title.to_lowercase().starts_with("~hack~") {
-        (PatchKind::Hack, None)
-    } else {
-        (PatchKind::Other, None)
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn kinds_come_from_the_folder_then_the_title() {
-        let url = |p: &str| format!("https://github.com/RetroAchievements/RAPatches/raw/main/{p}");
-        assert_eq!(
-            classify(&url("MD/Translation/Russian/1-S.zip"), "Sonic"),
-            (PatchKind::Translation, Some("Russian".into()))
-        );
-        assert_eq!(classify(&url("NES/Hacks/1-S.zip"), "x").0, PatchKind::Hack);
-        assert_eq!(classify(&url("NES/1-S.zip"), "Mega Man [Subset - Bonus]").0, PatchKind::Bonus);
-        assert_eq!(classify(&url("NES/1-S.zip"), "Mega Man").0, PatchKind::Other);
-    }
 
     #[test]
     fn titles_read_naturally() {

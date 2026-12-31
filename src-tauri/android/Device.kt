@@ -2,13 +2,17 @@ package io.github.lexpaje.tassei
 
 import android.Manifest
 import android.annotation.SuppressLint
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.os.storage.StorageManager
 import android.os.storage.StorageVolume
 import android.provider.Settings
@@ -19,6 +23,7 @@ import android.webkit.JavascriptInterface
 import android.webkit.WebView
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /** What only Android can do: file access, drives and buttons. The page calls [Bridge]; buttons go to window.__pad. */
 object Device {
@@ -26,6 +31,7 @@ object Device {
   private val ui = Handler(Looper.getMainLooper())
   private var activity: MainActivity? = null
   private var page: WebView? = null
+  private val answers = ConcurrentHashMap<String, String>()
 
   @SuppressLint("JavascriptInterface")
   fun attach(owner: MainActivity, webView: WebView) {
@@ -58,7 +64,8 @@ object Device {
     KeyEvent.KEYCODE_DPAD_LEFT to "left", KeyEvent.KEYCODE_DPAD_RIGHT to "right",
     KeyEvent.KEYCODE_DPAD_CENTER to "a", KeyEvent.KEYCODE_BUTTON_A to "a",
     KeyEvent.KEYCODE_BUTTON_B to "b", KeyEvent.KEYCODE_BUTTON_X to "x", KeyEvent.KEYCODE_BUTTON_Y to "y",
-    KeyEvent.KEYCODE_BUTTON_L1 to "l1", KeyEvent.KEYCODE_BUTTON_R1 to "r1", KeyEvent.KEYCODE_BACK to "back",
+    KeyEvent.KEYCODE_BUTTON_L1 to "l1", KeyEvent.KEYCODE_BUTTON_R1 to "r1",
+    KeyEvent.KEYCODE_BUTTON_L2 to "l2", KeyEvent.KEYCODE_BUTTON_R2 to "r2", KeyEvent.KEYCODE_BACK to "back",
   )
 
   fun key(event: KeyEvent): Boolean {
@@ -68,11 +75,22 @@ object Device {
       return KeyEvent.isGamepadButton(event.keyCode)
     }
     val direction = event.keyCode in KeyEvent.KEYCODE_DPAD_UP..KeyEvent.KEYCODE_DPAD_RIGHT
-    if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || direction)) press(name)
+    if (event.action == KeyEvent.ACTION_DOWN && (event.repeatCount == 0 || direction)) {
+      if (name == "l2" || name == "r2") pull(name) else press(name)
+    }
     return true
   }
 
   private var held = ""
+  private var trigger = ""
+  private var lastPull = 0L
+
+  /** Other handhelds report them twice, as a button too. */
+  private fun pull(name: String) {
+    val now = SystemClock.uptimeMillis()
+    if (now - lastPull > 120) press(name)
+    lastPull = now
+  }
 
   fun motion(event: MotionEvent): Boolean {
     if (!event.isFromSource(InputDevice.SOURCE_JOYSTICK) || event.action != MotionEvent.ACTION_MOVE) return false
@@ -85,6 +103,14 @@ object Device {
     }
     val now = direction(event.getAxisValue(MotionEvent.AXIS_HAT_X), event.getAxisValue(MotionEvent.AXIS_HAT_Y))
       .ifEmpty { direction(event.x, event.y) }
+    // Many handhelds report L2 and R2 only as how far they are pressed.
+    val pulled = when {
+      maxOf(event.getAxisValue(MotionEvent.AXIS_LTRIGGER), event.getAxisValue(MotionEvent.AXIS_BRAKE)) > 0.5f -> "l2"
+      maxOf(event.getAxisValue(MotionEvent.AXIS_RTRIGGER), event.getAxisValue(MotionEvent.AXIS_GAS)) > 0.5f -> "r2"
+      else -> ""
+    }
+    if (pulled != trigger && pulled.isNotEmpty()) pull(pulled)
+    trigger = pulled
     if (now == held) return true
     held = now
     ui.removeCallbacks(repeat)
@@ -162,6 +188,33 @@ object Device {
       }
       return out.toString()
     }
+
+    /** Asks RetroArch which cores it has. Versions from March 2026 on answer; [cores] has the answer. */
+    @JavascriptInterface
+    fun askForCores(app: String) {
+      val owner = activity ?: return
+      answers.remove(app)
+      ui.post {
+        val listener = object : BroadcastReceiver() {
+          override fun onReceive(context: Context, intent: Intent) {
+            val names = intent.getStringArrayExtra("CORES") ?: return
+            answers[app] = JSONArray(names.toList()).toString()
+          }
+        }
+        val result = IntentFilter("com.retroarch.INSTALLED_CORES_RESULT")
+        if (Build.VERSION.SDK_INT >= 33) owner.registerReceiver(listener, result, Context.RECEIVER_EXPORTED)
+        else @Suppress("UnspecifiedRegisterReceiverFlag") owner.registerReceiver(listener, result)
+        // Android keeps quiet towards apps that haven't been opened yet, unless told not to.
+        owner.sendBroadcast(
+          Intent("com.retroarch.QUERY_INSTALLED_CORES").setPackage(app).addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES),
+        )
+        ui.postDelayed({ try { owner.unregisterReceiver(listener) } catch (_: IllegalArgumentException) {} }, 5000)
+      }
+    }
+
+    /** RetroArch's answer as a list of file names, or nothing while there is none. */
+    @JavascriptInterface
+    fun cores(app: String): String = answers[app] ?: ""
 
     /** The device's own storage and any cards, as [{name, path}]. */
     @JavascriptInterface

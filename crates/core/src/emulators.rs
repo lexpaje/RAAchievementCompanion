@@ -117,7 +117,7 @@ fn program(file: &str, folder: &Path) -> Option<&'static str> {
         return None;
     }
     let matches = |p: &&str| p.strip_suffix('*').map_or(file == **p, |start| file.starts_with(start));
-    let (name, _) = PROGRAMS.iter().find(|(_, programs)| programs.iter().any(|p| matches(p)))?;
+    let (name, _) = PROGRAMS.iter().find(|(_, programs)| programs.iter().any(&matches))?;
     // The ordinary Project64 has the same file name, and no achievements.
     let luna = || folder.to_string_lossy().to_lowercase().contains("luna") || ra_prefs(folder).is_some();
     (*name != "Luna's Project64" || luna()).then_some(name)
@@ -261,12 +261,21 @@ fn cores(folder: &Path, set: Option<&Ini>) -> Option<Vec<&'static str>> {
         Err(e) if e.kind() == std::io::ErrorKind::NotFound && named.is_none() => return Some(vec![]),
         Err(_) => return None,
     };
-    let there: HashSet<String> = files
-        .flatten()
-        .filter_map(|f| Some(f.file_name().to_string_lossy().to_lowercase().strip_suffix("_libretro.dll")?.to_string()))
-        .collect();
+    Some(systems_with(files.flatten().map(|f| f.file_name().to_string_lossy().into_owned())))
+}
+
+/// The systems that these core files run, in a way that earns achievements.
+pub fn systems_with(files: impl IntoIterator<Item = String>) -> Vec<&'static str> {
+    let there: HashSet<String> = files.into_iter().filter_map(|f| core_of(&f)).collect();
     let has = |names: &[&str]| names.iter().any(|n| there.contains(*n));
-    Some(CORES.iter().filter(|(_, names)| has(names)).map(|(system, _)| *system).collect())
+    CORES.iter().filter(|(_, names)| has(names)).map(|(system, _)| *system).collect()
+}
+
+/// "/data/x/cores/snes9x_libretro_android.so" gives "snes9x".
+fn core_of(file: &str) -> Option<String> {
+    let name = file.rsplit(['/', '\\']).next()?.to_lowercase();
+    let stem = ["_libretro_android.so", "_libretro.so", "_libretro.dll"].iter().find_map(|e| name.strip_suffix(e))?;
+    Some(stem.to_string())
 }
 
 fn under(place: &Option<PathBuf>, path: &str) -> Option<PathBuf> {

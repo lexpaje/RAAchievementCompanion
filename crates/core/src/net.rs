@@ -1,5 +1,6 @@
 //! Fetching the public lists, game data and patches. Nothing here ever fetches a ROM.
 
+use crate::offers::Listed;
 use crate::store::Store;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
@@ -11,6 +12,7 @@ use std::time::{Duration, Instant};
 const DAY: u64 = 86_400;
 /// RetroAchievements publishes no limit, so stay well clear of being a burden.
 const RA_GAP: Duration = Duration::from_millis(1000);
+const PATCH_FILES: &str = "patch-files";
 const MAX_PATCH: u64 = 150 << 20;
 
 pub struct Net {
@@ -18,6 +20,7 @@ pub struct Net {
     pub ra_base: String,
     pub dat_base: String,
     pub patch_base: String,
+    pub patch_list: String,
     pub media_base: String,
     pub ra_gap: Duration,
     last_ra: Mutex<Option<Instant>>,
@@ -149,6 +152,7 @@ impl Net {
             dat_base: "https://raw.githubusercontent.com/libretro/libretro-database/master/metadat"
                 .into(),
             patch_base: "https://raw.githubusercontent.com/RetroAchievements/RAPatches".into(),
+            patch_list: "https://api.github.com/repos/RetroAchievements/RAPatches/git/trees/main?recursive=1".into(),
             media_base: "https://media.retroachievements.org".into(),
             ra_gap: RA_GAP,
             picture_gates: Default::default(),
@@ -378,6 +382,32 @@ impl Net {
         ensure!(status == 200 && data.starts_with(b"\x89PNG"), "the picture isn't available");
         crate::store::write_atomic(&file, &data)?;
         Ok(data)
+    }
+
+    /// The names of all files in RetroAchievements' patch collection, asked for once a week.
+    pub fn patch_files(&self, store: &Store, fresh: bool) -> Result<Vec<Listed>> {
+        if let Some(files) = store.cached(PATCH_FILES, if fresh { DAY } else { 7 * DAY }) {
+            return Ok(files);
+        }
+        let (status, body) = self.get(&self.patch_list, &[], 50 << 20)?;
+        ensure!(status == 200, "the list of patches isn't available right now ({status})");
+        let value: Value = serde_json::from_slice(&body).context("the list of patches couldn't be read")?;
+        ensure!(value["truncated"] != true, "the list of patches isn't complete");
+        let files: Vec<Listed> = value["tree"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(|f| f["path"].as_str())
+            .filter(|p| crate::rom::is_archive(&crate::rom::ext_of(p)))
+            .map(|p| Listed(p.into()))
+            .collect();
+        ensure!(!files.is_empty(), "the list of patches couldn't be read");
+        store.put(PATCH_FILES, &files)?;
+        Ok(files)
+    }
+
+    pub fn patch_files_cached(&self, store: &Store) -> Option<Vec<Listed>> {
+        store.cached(PATCH_FILES, u64::MAX)
     }
 
     /// Downloads a patch archive. Only RetroAchievements' own collection is accepted.

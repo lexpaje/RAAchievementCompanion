@@ -54,7 +54,7 @@ adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sd
 tap "Got it" || tap "GOT IT"
 see "Old games" 20; shot 1-intro
 keys BUTTON_A BUTTON_A
-see "Let the app see"; shot 2-permission
+see "Let Tassei see"; shot 2-permission
 keys BUTTON_A; shot 3-android-asks
 if [ "$(adb shell getprop ro.build.version.sdk | tr -d '\r')" -ge 30 ]; then
   adb shell appops set $app MANAGE_EXTERNAL_STORAGE allow
@@ -64,16 +64,21 @@ else
 fi
 adb shell am start -W -n $app/.MainActivity
 see "system"; see "found"; shot 4-folders
-keys BUTTON_A; see "Connect your account"; shot 5-account
-# Down past the two text fields to "Skip".
-keys DPAD_DOWN DPAD_DOWN DPAD_LEFT BUTTON_A; see "Sign in where you play"; shot 6-emulator
-keys BUTTON_A; sleep 3; shot 7-after-introduction
+keys BUTTON_A; see "A patch makes a new copy"; shot 5-new-copy
+keys BUTTON_A; see "Connect your account"; shot 6-account
+keys BUTTON_X; see "Sign in where you play"; shot 7-emulator
+keys BUTTON_A; sleep 3; shot 8-after-introduction
+# Depending on how fast the games were read, one more page is open.
+keys BUTTON_A
 see "Amber Trail" 20; see "Cloud Courier"; shot 10-games
-keys DPAD_DOWN BUTTON_A
-see "Nothing to patch"; shot 11-game
+# Whatever is open by now, B leads back to the list.
+keys BUTTON_B DPAD_DOWN BUTTON_A
+see "Connect RetroAchievements"; shot 11-game
 keys BUTTON_B BUTTON_R1; sleep 1; shot 12-discover
 keys BUTTON_R1; shot 13-my-achievements
 keys BUTTON_R1; see "ROM folder"; shot 14-settings
+keys DPAD_DOWN DPAD_DOWN BUTTON_A; see "Not available"; shot 15-emulators
+keys BUTTON_B
 adb shell 'md5sum /sdcard/ROMs/*/*' > "$out/after.txt"
 cmp "$out/before.txt" "$out/after.txt" && echo "ok: originals unchanged" || failed=1
 see "Buttons"

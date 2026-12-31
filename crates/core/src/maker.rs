@@ -26,46 +26,6 @@ struct Clues {
     crcs: HashSet<u32>,
 }
 
-/// The original a patch needs, as far as the download tells.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
-pub struct Original {
-    pub name: Option<String>,
-    /// None when only trying the patch can tell.
-    pub owned: Option<bool>,
-}
-
-/// Downloads the patch and looks up its original, without patching anything.
-pub fn original(
-    option: &PatchOption,
-    roms: &[Rom],
-    lists: &Lists,
-    net: &Net,
-    store: &Store,
-) -> Result<Original> {
-    let (patches, clues) = open(&net.patch(store, &option.url)?)?;
-    if patches.is_empty() {
-        bail!("The download has no patch the app can use");
-    }
-    let found = roms.iter().find(|r| {
-        r.prints.iter().any(|p| {
-            clues.crcs.contains(&p.crc)
-                || clues.md5s.contains(&p.md5)
-                || patches.iter().any(|f| patch::source_crc(&f.data) == Some(p.crc))
-        })
-    });
-    let name = needed(&patches, &clues, lists, &option.system);
-    Ok(match found {
-        Some(rom) => Original {
-            name: name.or_else(|| Some(rom.stem())),
-            owned: Some(true),
-        },
-        None => Original {
-            owned: name.is_some().then_some(false),
-            name,
-        },
-    })
-}
-
 /// Keeps the result in its system's folder inside `output`, or beside the original without one.
 pub fn make(
     option: &PatchOption,
@@ -91,11 +51,7 @@ pub fn make(
     let pool: Vec<&Rom> = roms
         .iter()
         .filter(|r| !r.prints.is_empty())
-        // Game Boy Color hacks are often made from Game Boy games, and the reverse.
-        .filter(|r| {
-            r.system == system.id
-                || (matches!(system.id, "gb" | "gbc") && matches!(r.system.as_str(), "gb" | "gbc"))
-        })
+        .filter(|r| r.system_fits(system.id))
         .collect();
     let tries = candidates(&patches, &clues, &pool, option);
 
@@ -104,7 +60,8 @@ pub fn make(
     let mut loaded: Option<(&str, Vec<u8>)> = None;
     for (n, &(p, rom, variant)) in tries.iter().enumerate() {
         job.check()?;
-        job.progress(n, tries.len());
+        // Two steps for each try: patching, then checking.
+        job.progress(2 * n, 2 * tries.len());
         if loaded.as_ref().map(|l| l.0) != Some(rom.id.as_str()) {
             match rom::read_rom(&rom.path, rom.inner.as_deref()) {
                 Ok(data) => loaded = Some((&rom.id, data)),
@@ -117,6 +74,7 @@ pub fn make(
             continue;
         };
         applied = true;
+        job.progress(2 * n + 1, 2 * tries.len());
         if variant == Variant::NesNoHeader && !result.starts_with(b"NES\x1a") {
             // Emulators need the header the patch was made without.
             result.splice(0..0, original[..16].iter().copied());
@@ -151,6 +109,7 @@ pub fn make(
             md5: option.md5.clone(),
             made_from: rom.stem(),
             patch: patches[p].name.clone(),
+            file: option.file.clone(),
         });
     }
 

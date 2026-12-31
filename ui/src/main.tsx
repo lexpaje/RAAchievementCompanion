@@ -1,8 +1,12 @@
 import { Component, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import "@fontsource/press-start-2p/400.css";
-import "@fontsource/jersey-10/400.css";
+import "@fontsource/barlow/500.css";
+import "@fontsource/barlow/600.css";
+import "@fontsource/barlow/700.css";
+import "@fontsource/barlow-semi-condensed/500.css";
+import "@fontsource/barlow-semi-condensed/600.css";
+import "@fontsource/barlow-semi-condensed/700.css";
 import "./styles.css";
 import { startDevice } from "./device";
 
@@ -15,10 +19,10 @@ class Safe extends Component<{ children: ReactNode }, { problem?: string }> {
   render() {
     if (!this.state.problem) return this.props.children;
     return (
-      <div className="page">
+      <div className="opening">
         <h1>Something went wrong</h1>
-        <p>Your games are safe. The app couldn't show this screen: {this.state.problem}</p>
-        <button className="main" onClick={() => location.reload()} autoFocus>
+        <p>Your games are safe. Tassei couldn't show this screen: {this.state.problem}</p>
+        <button className="go lt" onClick={() => location.reload()} autoFocus>
           Start again
         </button>
       </div>

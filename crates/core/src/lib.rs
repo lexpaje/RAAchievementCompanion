@@ -8,6 +8,7 @@ pub mod library;
 pub mod maker;
 pub mod names;
 pub mod net;
+pub mod offers;
 pub mod patch;
 pub mod rom;
 pub mod scan;

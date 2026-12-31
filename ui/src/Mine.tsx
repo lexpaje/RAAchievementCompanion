@@ -1,108 +1,138 @@
 import { useEffect, useRef, useState } from "react";
-import { api, count, day, type Achievement, type Achievements } from "./api";
-import { Badge } from "./Badge";
-import { Hints } from "./device";
-import { Castle } from "./Castle";
-import { Icon } from "./Icon";
-import { Star } from "./Pixels";
+import { count, day, type Achievement } from "./api";
+import { Nav } from "./App";
+import { useAchievements, useApp } from "./context";
+import { enterPage, useLook, usingButtons } from "./device";
+import { Next, ScoreBlock, Achieve } from "./GamePage";
+import { Badge, Cup, Drawn, Go, Head, I, Icon, ListHints, Page, Points, Star, drawnBadges } from "./kit";
+import { doneIn, scoreOf, type Scores } from "./model";
 
-type Played = Achievements["games"][number];
-interface Shown extends Achievement {
-  game: string;
-}
-const MORE = 20;
-/** Badges shown for one game before the rest is only counted. */
-const BADGES = 60;
+type Played = Scores extends Map<number, infer G> ? G : never;
+type Chosen = { game: Played; badge: Achievement | null };
+const MORE = 12;
+/** Finished games shown before the rest is asked for, so that the ones being played stay in sight. */
+const SHELF = 12;
 
-/** The player's points, their games with every badge, and the unlock they are looking at. */
-export function Mine(props: {
-  mine: Achievements | null;
-  problem: string | null;
-  hasKey: boolean;
-  onGames: () => void;
-  onSettings: () => void;
-}) {
-  const { mine } = props;
+/** The player's totals, the games they finished, and the badges of those they are playing. */
+export function Mine() {
+  const { mine, mineProblem, state, scores, goSetting, showGame, go, setOpen } = useApp();
+  const look = useLook();
   const [some, setSome] = useState(MORE);
-  const [picked, setPicked] = useState<Shown | null>(null);
-  const played = (mine?.games ?? [])
-    .filter((g) => g.earned > 0)
-    .sort((a, b) => (b.last ?? "").localeCompare(a.last ?? ""));
+  const [every, setEvery] = useState(false);
+  const [chosen, setChosen] = useState<Chosen | null>(null);
+  const played = (mine?.games ?? []).filter((g) => g.earned > 0).sort((a, b) => (b.last ?? "").localeCompare(a.last ?? ""));
+  const done = played.filter(doneIn).sort((a, b) => Number(doneIn(b) === "hard") - Number(doneIn(a) === "hard"));
+  const playing = played.filter((g) => !doneIn(g));
 
-  if (!props.hasKey || !mine || !played.length) {
+  if (!played.length) {
+    const first = state.games.find((g) => g.status === "achievements" && !g.made_from && scoreOf(g, scores));
+    const waiting = state.has_key && !mine;
+    const [title, text, does, act]: [string, string, string, (() => void) | null] = !state.has_key
+      ? ["Your achievements go here", "Achievements are goals in old games, such as beating a boss without a hit. RetroAchievements keeps count of them for free.", "Connect RetroAchievements", () => goSetting("account")]
+      : waiting
+        ? ["Reading your achievements", mineProblem ? `${mineProblem}.` : "One moment…", "", null]
+        : first
+          ? ["Your first badge goes here", `${first.title} is a good start. It's in your folder and has ${count(first.achievements, "achievement")} to earn.`, `Show ${first.title}`, () => showGame(first.id)]
+          : ["Your first badge goes here", "Play a game with achievements, signed in to RetroAchievements in your emulator.", "Show my games", () => go("games")];
     return (
-      <div className="fill">
-        <header className="scene">
-          <Castle castles={[{ earned: 0, total: 40 }]} />
-        </header>
-        <div className="center">
-          <h1>{props.hasKey && !mine ? "Reading your achievements" : "Your first window is waiting"}</h1>
-          {props.hasKey && !mine ? (
-            <p>{props.problem ? `${props.problem}.` : "One moment…"}</p>
-          ) : (
-            <p>
-              Achievements are goals in old games, such as beating a boss without a hit. Each one you earn lights a window
-              here.
-            </p>
-          )}
-          {props.hasKey ? (
-            mine && (
-              <button className="main" onClick={props.onGames}>
-                Choose a game
-              </button>
-            )
-          ) : (
-            <button className="main" onClick={props.onSettings}>
-              Connect RetroAchievements
-            </button>
-          )}
+      <>
+        <div className="left">
+          <Nav />
+          <div className="mt">
+            <h1>{title}</h1>
+            <p>{text}</p>
+            {act && (
+              <Go look="lt" onClick={act}>
+                {does}
+              </Go>
+            )}
+          </div>
+          <ListHints of={act ? [["A", does]] : []} />
         </div>
-      </div>
+        <Page top={<h1 className="s">What you will see</h1>}>
+          <div className="bdx">
+            {(["star", "cup", "crown"] as const).map((k) => (
+              <span className="bd" key={k}>
+                <Drawn of={drawnBadges[k]} />
+              </span>
+            ))}
+          </div>
+          <p className="tip big">Every badge you earn, the games you finished, and what is next in each one.</p>
+        </Page>
+      </>
     );
   }
 
-  const latest = mine.recent[0];
-  const shown: Shown | null = picked ?? (latest ? { ...latest, game: latest.game_title } : null);
-  const total = played.reduce((n, g) => n + g.earned, 0);
+  const last = mine!.recent[0];
+  const at: Chosen = chosen ?? { game: played.find((g) => g.game_id === last?.game_id) ?? played[0], badge: last ? { ...last } : null };
+  const choose = (c: Chosen) => setChosen(c);
+  const openIt = (c: Chosen) => (choose(c), setOpen(true), usingButtons() && enterPage());
+  const n = look.name === "win fhd" ? 14 : look.name === "win" ? 9 : 7;
+  const earned = played.reduce((sum, g) => sum + g.earned, 0);
   return (
-    <div className="fill">
-      <header className="scene">
-        <Castle castles={played.slice(0, 3)} place="row" />
-        <div className="hero">
-          <h1 className="big gold">{(mine.points + mine.softcore_points).toLocaleString()}
-            <span className="unit"> points</span>
-          </h1>
-          <p className="cheer">
-            points from {count(total, "achievement")}
-            <br />
-            in {count(played.length, "game")}
-          </p>
+    <>
+      <div className="left">
+        <Nav />
+        <div className="tot">
+          <span>
+            <b>{(mine!.points + mine!.softcore_points).toLocaleString()}</b> points
+          </span>
+          <span>
+            <b>{earned.toLocaleString()}</b> {earned === 1 ? "achievement" : "achievements"}
+          </span>
+          <span>
+            <b>{played.length.toLocaleString()}</b> {played.length === 1 ? "game" : "games"}
+          </span>
         </div>
-      </header>
-      <section className="shelf" aria-label="Your games">
-        {played.slice(0, some).map((g) => (
-          <GameBadges key={g.game_id} game={g} picked={shown} onPick={setPicked} />
-        ))}
-        {some < played.length && <End onSeen={() => setSome((n) => n + MORE)} />}
-      </section>
-      {shown && (
-        <footer className="frame thin line" aria-live="polite">
-          <Badge of={shown} />
-          <span className="what">
-            <b>{shown.title}</b>
-            <span>{shown.description}</span>
-          </span>
-          <span className="what end">
-            <b className="gold">{count(shown.points, "point")}</b>
-            <span>
-              {shown.game}
-              {shown.date ? `, ${day(shown.date)}` : ", not earned yet"}
-            </span>
-          </span>
-        </footer>
-      )}
-      <Hints a="Look" />
-    </div>
+        <div className="lw">
+          <div className="rows mine">
+            {done.length > 0 && (
+              <>
+                <div className="gh">
+                  <b>Finished</b> <span>{done.length}</span>
+                </div>
+                <div className="shelf">
+                  {done.slice(0, every ? done.length : SHELF).map((g, i) => (
+                    <button
+                      key={g.game_id}
+                      className={at.game === g && !at.badge ? "on" : ""}
+                      aria-label={`${g.title}, ${doneIn(g) === "hard" ? "mastered" : "completed"}`}
+                      title={g.title}
+                      onClick={() => openIt({ game: g, badge: null })}
+                      onFocus={() => usingButtons() && choose({ game: g, badge: null })}
+                    >
+                      <span className={`face ${doneIn(g)}`}>
+                        <Icon path={g.icon || null}>
+                          {doneIn(g) === "hard" && <Star nth={i} />}
+                          <Cup done={doneIn(g)!} />
+                        </Icon>
+                      </span>
+                      <small>{doneIn(g) === "hard" ? "Mastered" : "Completed"}</small>
+                    </button>
+                  ))}
+                </div>
+                {done.length > SHELF && !every && (
+                  <button className="lk rest" onClick={() => setEvery(true)}>
+                    Show all {done.length}
+                  </button>
+                )}
+              </>
+            )}
+            {playing.length > 0 && (
+              <div className="gh">
+                <b>Playing</b> <span>{playing.length}</span>
+              </div>
+            )}
+            {playing.slice(0, some).map((g) => (
+              <Playing key={g.game_id} game={g} n={n} at={at} onChoose={choose} onOpen={openIt} />
+            ))}
+            {some < playing.length && <End onSeen={() => setSome((x) => x + MORE)} />}
+          </div>
+        </div>
+        <ListHints of={[["A", "Show the game"]]} />
+      </div>
+      <MinePage at={at} />
+    </>
   );
 }
 
@@ -118,49 +148,114 @@ function useSeen(onSeen: () => void) {
   }, []);
   return box;
 }
-const End = ({ onSeen }: { onSeen: () => void }) => <div ref={useSeen(onSeen)} className="sr" />;
+const End = ({ onSeen }: { onSeen: () => void }) => <div ref={useSeen(onSeen)} style={{ height: 1 }} />;
 
-function GameBadges(props: {
-  game: Played;
-  picked: Shown | null;
-  onPick: (a: Shown) => void;
-}) {
-  const { game: g } = props;
-  const [all, setAll] = useState<Achievement[] | null>(null);
-  const asked = useRef(false);
-  const box = useSeen(() => {
-    if (asked.current) return;
-    asked.current = true;
-    api.gameAchievements(g.game_id, g.earned).then(setAll, () => {});
-  });
-  const done = g.earned >= g.total;
-  const sorted = all && [...all.filter((a) => a.date), ...all.filter((a) => !a.date)];
+function Playing(props: { game: Played; n: number; at: Chosen; onChoose: (c: Chosen) => void; onOpen: (c: Chosen) => void }) {
+  const { game: g, n, at } = props;
+  const [seen, setSeen] = useState(false);
+  const box = useSeen(() => setSeen(true));
+  const all = useAchievements(seen ? g.game_id : null, g.earned);
+  const got = all?.filter((a) => a.date).sort((a, b) => a.date!.localeCompare(b.date!)) ?? [];
+  // The newest ones, and at least one that is still to come.
+  const row = [...got.slice(-(n - 1)), ...(all?.filter((a) => !a.date) ?? [])].slice(0, n);
+  const newest = got[got.length - 1];
+  const chosen = at.game === g ? (at.badge?.id ?? newest?.id) : null;
   return (
-    <div className="played" ref={box}>
+    <div className="pr" ref={box}>
       <Icon path={g.icon || null} />
-      <span className="what">
+      <span className="nm">
         <b>{g.title}</b>
-        <span className="line">
-          {done && <Star />}
-          {done ? "Finished" : `${g.earned} of ${g.total}`}
-        </span>
+        <small>{g.last && day(g.last)}</small>
       </span>
-      <div className="badges">
-        {sorted
-          ? sorted.slice(0, BADGES).map((a) => (
+      <span className="bds">
+        {all?.length
+          ? row.map((a) => (
               <button
                 key={a.id}
-                className={props.picked?.id === a.id ? "on" : ""}
+                className={a.id === chosen ? "on" : ""}
                 aria-label={`${a.title}${a.date ? "" : ", not earned yet"}`}
-                onClick={() => props.onPick({ ...a, game: g.title })}
-                onFocus={() => props.onPick({ ...a, game: g.title })}
+                onClick={() => props.onOpen({ game: g, badge: a })}
+                onFocus={() => usingButtons() && props.onChoose({ game: g, badge: a })}
               >
-                {a.date ? <Badge of={a} size={24} /> : <i />}
+                <Badge of={a} on={!!a.date} />
               </button>
             ))
-          : Array.from({ length: Math.min(g.total, BADGES) }, (_, i) => <i key={i} className={i < g.earned ? "full" : ""} />)}
-        {g.total > BADGES && <small>and {g.total - BADGES} more</small>}
-      </div>
+          : Array.from({ length: Math.min(n, g.total) }, (_, i) => <Badge key={i} of={null} on={false} />)}
+      </span>
+      <Points score={{ earned: g.earned, total: g.total, done: null }} />
     </div>
+  );
+}
+
+function MinePage({ at: { game: g, badge: a } }: { at: Chosen }) {
+  const { mine, state, showGame, setOpen } = useApp();
+  const all = useAchievements(a ? null : g.game_id, g.earned);
+  const mineToo = state.games.find((x) => x.game_id === g.game_id && x.status === "achievements");
+  const back = () => setOpen(false);
+  const foot = mineToo ? (
+    <Go look="ink" onClick={() => showGame(mineToo.id)}>
+      Show the game
+    </Go>
+  ) : (
+    <p className="tip">This game isn't in your ROM folder.</p>
+  );
+  if (!a) {
+    return (
+      <Page
+        label={g.title}
+        onBack={back}
+        top={
+          <>
+            <Head icon={g.icon || null} title={g.title} star={doneIn(g) === "hard"}>
+              <p>{g.system_name}</p>
+            </Head>
+            <ScoreBlock score={{ earned: g.earned, total: g.total, done: doneIn(g) }} all={all} />
+          </>
+        }
+        foot={foot}
+      >
+        <Next all={all} n={4} finished={!!doneIn(g)} />
+      </Page>
+    );
+  }
+  const game = (
+    <>
+      <Icon path={g.icon || null} />
+      <span>
+        <b>{g.title}</b>
+        <small>
+          {g.earned} of {count(g.total, "achievement")}
+        </small>
+      </span>
+    </>
+  );
+  return (
+    <Page
+      label={a.title}
+      onBack={back}
+      top={
+        <div className="hero">
+          <Badge of={a} on={!!a.date} />
+          <h1 className="s">{a.title}</h1>
+          <p>{a.description}</p>
+          <p className="mut">
+            {count(a.points, "point")}, {a.date ? `earned ${day(a.date)}` : "not earned yet"}
+          </p>
+        </div>
+      }
+    >
+      {mineToo ? (
+        <button className="made" onClick={() => showGame(mineToo.id)}>
+          {game}
+          <I n="next" />
+        </button>
+      ) : (
+        <div className="made">{game}</div>
+      )}
+      {mine!.recent.length > 0 && <h2>Latest</h2>}
+      {mine!.recent.slice(0, 5).map((r) => (
+        <Achieve key={r.id} of={r} on sub={r.game_title} side={day(r.date)} />
+      ))}
+    </Page>
   );
 }

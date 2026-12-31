@@ -31,6 +31,11 @@ pub struct Rom {
 }
 
 impl Rom {
+    /// Game Boy Color hacks are often made from Game Boy games, and the reverse.
+    pub fn system_fits(&self, system: &str) -> bool {
+        self.system == system || (matches!(system, "gb" | "gbc") && matches!(self.system.as_str(), "gb" | "gbc"))
+    }
+
     pub fn file_name(&self) -> String {
         let own = self.path.file_name().unwrap_or_default().to_string_lossy();
         match &self.inner {
