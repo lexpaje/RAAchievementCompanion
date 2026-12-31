@@ -5,7 +5,7 @@ mod secret;
 use companion_core::card::{self, Drive, Item, Plan, Report};
 use companion_core::layouts::{self, Layout, Preset};
 use companion_core::library::{made_id, Game, Hack, Lists, PatchOption};
-use companion_core::net::{Achievements, Net};
+use companion_core::net::{Achievement, Achievements, Net};
 use companion_core::scan::{self, Rom};
 use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
@@ -24,7 +24,6 @@ struct App {
     store: Store,
     data: Mutex<Data>,
     scan: Task,
-    check: Task,
     send: Task,
 }
 
@@ -105,7 +104,7 @@ impl App {
 
     fn games(&self) -> Vec<Game> {
         let d = self.data();
-        d.lists.games(&d.roms, &d.made, &self.net, &self.store)
+        d.lists.games(&d.roms, &d.made)
     }
 
     fn snapshot(&self, problems: Vec<String>) -> Snapshot {
@@ -224,6 +223,18 @@ async fn achievements(app: State<'_, Arc<App>>, fresh: bool) -> Reply<Option<Ach
     .await
 }
 
+/// One game's achievements. `earned` is how many the player has, as far as the app knows.
+#[tauri::command]
+async fn game_achievements(app: State<'_, Arc<App>>, game_id: u32, earned: u32) -> Reply<Vec<Achievement>> {
+    work(&app, move |app| {
+        let (Some(key), Some(account)) = (secret::get(), app.data().settings.account) else {
+            return Ok(vec![]);
+        };
+        app.net.game_achievements(&app.store, &key, &account, game_id, earned)
+    })
+    .await
+}
+
 #[tauri::command]
 async fn save_settings(app: State<'_, Arc<App>>, settings: Settings) -> Reply<()> {
     work(&app, move |app| {
@@ -258,22 +269,6 @@ async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) ->
             data.lists = Arc::new(lists);
         }
         Ok(app.snapshot(problems))
-    })
-    .await
-}
-
-/// Runs in the background when the user opens the patches.
-#[tauri::command]
-async fn check_patches(window: AppHandle, app: State<'_, Arc<App>>) -> Reply<Vec<Game>> {
-    work(&app, move |app| {
-        let _guard = begin(&app.check)?;
-        if let Some(key) = secret::get() {
-            let (games, lists) = (app.games(), app.data().lists);
-            tracked(&window, &app.check, "check", |job| {
-                lists.check_patches(&games, &app.net, &app.store, &key, job)
-            })?;
-        }
-        Ok(app.games())
     })
     .await
 }
@@ -380,7 +375,8 @@ async fn send(
         if let Some(option) = patch {
             let d = app.data();
             let made = tracked(&window, &app.send, "patch", |job| {
-                job.progress(0, 1);
+                // No total yet: the patch is still being downloaded.
+                job.progress(0, 0);
                 maker::make(
                     &option,
                     &d.roms,
@@ -411,7 +407,6 @@ async fn send(
 fn stop(app: State<'_, Arc<App>>, task: String) {
     let task = match task.as_str() {
         "scan" => &app.scan,
-        "check" => &app.check,
         _ => &app.send,
     };
     task.cancel.store(true, Ordering::Relaxed);
@@ -475,7 +470,6 @@ pub fn run() {
                 store,
                 data: Mutex::new(data),
                 scan: Task::default(),
-                check: Task::default(),
                 send: Task::default(),
             }));
             Ok(())
@@ -485,9 +479,9 @@ pub fn run() {
             connect,
             disconnect,
             achievements,
+            game_achievements,
             save_settings,
             scan_games,
-            check_patches,
             patches,
             original,
             search_hacks,

@@ -22,9 +22,10 @@ export interface Game {
   game_id: number | null;
   achievements: number;
   icon: string | null;
-  patches: number | null;
   patchable: boolean;
   made_from: string | null;
+  /** The patch it was made with; the name usually holds the author. */
+  patch: string | null;
   error: string | null;
 }
 
@@ -35,7 +36,6 @@ export interface Patch {
   md5: string;
   name: string;
   url: string;
-  file: string;
   kind: "translation" | "hack" | "bonus" | "fix" | "other";
   language: string | null;
   made: boolean;
@@ -119,6 +119,7 @@ export interface Plan {
 
 export interface Report {
   copied: number;
+  folder: string;
   already_there: number;
   kept: string[];
   failed: [string, string][];
@@ -126,9 +127,36 @@ export interface Report {
 }
 
 export interface Progress {
-  task: "scan" | "lists" | "check" | "patch" | "copy";
+  task: "scan" | "lists" | "patch" | "copy";
   done: number;
   total: number;
+}
+
+export interface Achievements {
+  points: number;
+  softcore_points: number;
+  games: { game_id: number; title: string; system_name: string; icon: string; earned: number; total: number; award: string | null; last: string | null }[];
+  recent: {
+    id: number;
+    title: string;
+    description: string;
+    points: number;
+    hardcore: boolean;
+    badge: string;
+    game_id: number;
+    game_title: string;
+    system_name: string;
+    date: string;
+  }[];
+}
+
+export interface Achievement {
+  id: number;
+  title: string;
+  description: string;
+  points: number;
+  badge: string;
+  date: string | null;
 }
 
 export const api = {
@@ -137,10 +165,9 @@ export const api = {
   disconnect: () => invoke<Settings>("disconnect"),
   saveSettings: (settings: Settings) => invoke<void>("save_settings", { settings }),
   scan: (fresh: boolean) => invoke<Snapshot>("scan_games", { fresh }),
-  checkPatches: () => invoke<Game[]>("check_patches"),
   patches: (system: string, gameId: number) => invoke<Patch[]>("patches", { system, gameId }),
-  searchHacks: (text: string, system: string | null) =>
-    invoke<Hack[]>("search_hacks", { text, system }),
+  hacks: () => invoke<Hack[]>("search_hacks", { text: "", system: null }),
+  original: (patch: Patch) => invoke<{ name: string | null; owned: boolean | null }>("original", { patch }),
   drives: () => invoke<Drive[]>("drives"),
   unreadableCards: () => invoke<string[]>("unreadable_cards"),
   cardLayout: (path: string) => invoke<{ systems: number; preset: string } | null>("card_layout", { path }),
@@ -151,7 +178,10 @@ export const api = {
     invoke<Plan>("preview", { ids, handheld, card }),
   send: (ids: string[], patch: Patch | null, handheld: string, card: string, replace: boolean) =>
     invoke<{ report: Report; games: Game[] }>("send", { ids, patch, handheld, card, replace }),
-  stop: (task: "scan" | "check" | "send") => invoke<void>("stop", { task }),
+  achievements: (fresh: boolean) => invoke<Achievements | null>("achievements", { fresh }),
+  gameAchievements: (gameId: number, earned: number) =>
+    invoke<Achievement[]>("game_achievements", { gameId, earned }),
+  stop: (task: "scan" | "send") => invoke<void>("stop", { task }),
 };
 
 /** The app fetches the picture once and then serves its own copy. */
@@ -167,14 +197,9 @@ export function size(bytes: number): string {
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-export const labels: Record<Status, string> = {
-  achievements: "Achievements",
-  other_version: "Achievements with another version",
-  unverified: "Achievements, file not checked",
-  no_achievements: "No achievements",
-  not_recognised: "Not recognised",
-  not_checked: "Not checked yet",
-};
+/** The date only, in the user's own form. The server's times are in UTC. */
+export const day = (date: string) =>
+  new Date(`${date.replace(" ", "T")}Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
 export function patchTitle(p: Patch): string {
   switch (p.kind) {

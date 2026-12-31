@@ -142,6 +142,7 @@ pub fn make(
             title: option.game_title.clone(),
             md5: option.md5.clone(),
             made_from: rom.stem(),
+            patch: patches[p].name.clone(),
         });
     }
 

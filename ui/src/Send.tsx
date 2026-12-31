@@ -1,5 +1,4 @@
 import { listen } from "@tauri-apps/api/event";
-import { Check, CircleAlert } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
@@ -15,6 +14,10 @@ import {
 } from "./api";
 import type { Sending } from "./App";
 import { AddHandheld } from "./AddHandheld";
+import { Blocks } from "./Blocks";
+import { Icon } from "./Icon";
+import { Alert, Arrow, Tick } from "./Pixels";
+import { emulatorFor, Emulators, type Runs } from "./PlayWith";
 
 /** Patches, checks and copies. A single game starts at once; several are previewed first. */
 export function Send(props: {
@@ -22,9 +25,11 @@ export function Send(props: {
   handhelds: Handheld[];
   layouts: Preset[];
   current: Handheld | null;
+  on: Runs;
   onChoose: (name: string) => void;
   onSettings: (s: Settings) => void;
   onGames: (g: Game[]) => void;
+  onScan: () => void;
   onClose: () => void;
 }) {
   const { sending, handhelds, current } = props;
@@ -37,6 +42,10 @@ export function Send(props: {
   const [progress, setProgress] = useState<Progress | null>(null);
   const [report, setReport] = useState<Report | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
+  /** The card was taken out while the app was working. */
+  const [cardOut, setCardOut] = useState(false);
+  const [credit, setCredit] = useState<string | null>(null);
+  const [choosing, setChoosing] = useState(false);
   const started = useRef(false);
 
   const card = (current && cards?.[handhelds.indexOf(current)]) || null;
@@ -70,18 +79,27 @@ export function Send(props: {
       setBusy(true);
       setReport(null);
       setProblem(null);
+      setCardOut(false);
       setProgress(null);
+      const look = async () => {
+        const now = await api.connected().catch(() => null);
+        setCardOut(!!now && !now[handhelds.indexOf(current)]);
+      };
       try {
         const sent = await api.send(sending.ids, sending.patch, current.name, card, overwrite);
+        if (sent.report.failed.length) await look();
+        const made = sending.patch && `made-${sending.patch.system}-${sending.patch.md5}`;
+        setCredit(sent.games.find((g) => g.id === made)?.patch ?? null);
         setReport(sent.report);
         props.onGames(sent.games);
       } catch (e) {
+        await look();
         setProblem(String(e));
       } finally {
         setBusy(false);
       }
     },
-    [card, current, sending],
+    [card, current, handhelds, sending],
   );
 
   useEffect(() => {
@@ -107,6 +125,9 @@ export function Send(props: {
   const kept = single && report?.kept.length === 1;
   const failed = problem === "Stopped" ? null : (problem ?? (single ? report?.failed[0]?.[1] : null));
   const stopped = problem === "Stopped" || report?.stopped;
+  /** The original this patch needs, when the user doesn't have it. */
+  const missing = failed && /needs “(.+)”, which isn't/.exec(failed)?.[1];
+  const steps = <Steps patched={!!sending.patch} progress={progress} failed={!!failed} />;
 
   let body;
   if (!current) {
@@ -124,61 +145,121 @@ export function Send(props: {
     const copying = progress?.task === "copy";
     body = (
       <>
-        <h2>{sending.title}</h2>
-        <ol className="steps">
-          {sending.patch && <li className={copying ? "done" : "now"}>Make and check the patched game</li>}
-          <li className={copying || !sending.patch ? "now" : ""}>Copy to {name} and check the copy</li>
-        </ol>
-        <progress
-          aria-label="Sending"
-          value={copying ? progress.done : undefined}
-          max={copying ? progress.total || 1 : undefined}
-        />
-        <footer>
-          <button className="plain" onClick={close}>
-            Stop
+        <Title sending={sending} sub={`To ${name}`}>
+          Sending {sending.title}
+        </Title>
+        {steps}
+        <div className="stack tight">
+          <Blocks label="Sending" done={copying ? progress.done : undefined} total={copying ? progress.total : undefined} />
+          <div className="line">
+            <span className="grow">Keep the card in the reader.</span>
+            <button className="link" onClick={close}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      </>
+    );
+  } else if (stopped) {
+    body = (
+      <>
+        <h2>Stopped</h2>
+        <p>{report?.copied ? `${count(report.copied, "game")} had already been copied.` : "Nothing was copied."}</p>
+        <footer className="start">
+          <button className="main" onClick={props.onClose} autoFocus>
+            OK
+          </button>
+        </footer>
+      </>
+    );
+  } else if (missing) {
+    body = (
+      <>
+        <h2>{missing} is missing</h2>
+        <p>
+          {sending.title} is made from {missing}. It isn't in your ROM folder, so there is nothing to patch.
+        </p>
+        <footer className="start">
+          <button className="main" onClick={props.onClose} autoFocus>
+            OK
+          </button>
+          <button
+            className="link"
+            onClick={() => {
+              props.onScan();
+              props.onClose();
+            }}
+          >
+            Scan again
+          </button>
+        </footer>
+      </>
+    );
+  } else if (failed) {
+    body = (
+      <>
+        <h2>{cardOut ? "The card came out" : `${sending.title} wasn't sent`}</h2>
+        {single && steps}
+        <p>
+          {cardOut
+            ? `${sending.title} ${single ? "is not on the card" : "were not all copied"}. Your other games are fine. Put the card back in and try again.`
+            : sentence(failed)}
+        </p>
+        <footer className="start">
+          <button className="main" onClick={() => go(false)}>
+            Try again
+          </button>
+          <button className="link" onClick={props.onClose}>
+            Close
+          </button>
+        </footer>
+      </>
+    );
+  } else if (kept) {
+    body = (
+      <>
+        <h2>A different file is already there</h2>
+        <p>{name} has another file with the same name. Replace it with this one?</p>
+        <footer className="start">
+          <button className="main" onClick={() => go(true)}>
+            Replace it
+          </button>
+          <button className="link" onClick={props.onClose} autoFocus>
+            Keep the old file
           </button>
         </footer>
       </>
     );
   } else if (finished) {
+    const emulator = sending.system ? emulatorFor(sending.system, props.on) : null;
     body = (
       <>
-        {stopped ? (
-          <>
-            <h2>Stopped</h2>
-            <p>{report?.copied ? `${count(report.copied, "game")} had already been copied.` : "Nothing was copied."}</p>
-          </>
-        ) : failed ? (
-          <>
-            <CircleAlert className="big warn" aria-hidden />
-            <h2>{sending.title} wasn't sent</h2>
-            <p>{sentence(failed)}</p>
-          </>
-        ) : kept ? (
-          <>
-            <CircleAlert className="big warn" aria-hidden />
-            <h2>Already a different file there</h2>
-            <p>{name} has another file with the same name. Replace it with this one?</p>
-          </>
+        {single ? (
+          <Title sending={sending} sub={report!.folder && `In the folder ${report!.folder}`}>
+            {sending.title} {report!.copied ? "is" : "was already"} on the card
+          </Title>
         ) : (
-          <Done report={report!} single={single} title={sending.title} name={name} />
+          <h2>{count(report!.copied, "game")} sent</h2>
         )}
-        <footer>
-          <button className={kept || failed ? "plain" : "main"} onClick={props.onClose} autoFocus={!kept}>
-            {kept ? "Keep the old file" : failed ? "Close" : "Done"}
+        <p>
+          You can take the card out now.
+          {emulator && ` Play it with ${emulator.label}, signed in to RetroAchievements.`}
+        </p>
+        {credit && <small>Patch: {credit}</small>}
+        {!single && <NotSent report={report!} />}
+        <footer className="start">
+          <button className="main" onClick={props.onClose} autoFocus>
+            OK
           </button>
-          {kept && (
-            <button className="main" onClick={() => go(true)}>
-              Replace it
-            </button>
-          )}
-          {failed && (
-            <button className="main" onClick={() => go(false)}>
-              Try again
+          {emulator && (
+            <button className="link" onClick={() => setChoosing(true)}>
+              Which emulator?
             </button>
           )}
         </footer>
+        {choosing && (
+          <Emulators system={sending.system!} on={props.on} title={sending.title} onClose={() => setChoosing(false)} />
+        )}
       </>
     );
   } else if (!card) {
@@ -186,7 +267,11 @@ export function Send(props: {
       <>
         <h2>{cards ? `Connect ${name}` : "Looking for the card…"}</h2>
         {cards && <p>Put its SD card in your computer's card reader. Sending starts by itself.</p>}
-        <footer>
+        <footer className="start">
+          <button className="link" onClick={props.onClose}>
+            Cancel
+          </button>
+          <span className="grow" />
           {handhelds.length > 1 && (
             <select aria-label="Handheld" value={current.name} onChange={(e) => props.onChoose(e.target.value)}>
               {handhelds.map((h) => (
@@ -194,10 +279,6 @@ export function Send(props: {
               ))}
             </select>
           )}
-          <span className="grow" />
-          <button className="plain" onClick={props.onClose}>
-            Cancel
-          </button>
         </footer>
       </>
     );
@@ -212,6 +293,8 @@ export function Send(props: {
       ref={box}
       aria-label="Send to handheld"
       onCancel={(e) => {
+        // The emulator chooser opens inside this one and closes on its own.
+        if (e.target !== box.current) return;
         e.preventDefault();
         close();
       }}
@@ -225,6 +308,37 @@ const sentence = (s: string) => {
   const t = s[0].toUpperCase() + s.slice(1);
   return /[.!?]$/.test(t) ? t : `${t}.`;
 };
+
+function Title({ sending, sub, children }: { sending: Sending; sub?: string | false; children: React.ReactNode }) {
+  return (
+    <div className="line title">
+      <span className="cart">
+        <Icon path={sending.icon} />
+      </span>
+      <div>
+        <h2>{children}</h2>
+        {sub && <p>{sub}</p>}
+      </div>
+    </div>
+  );
+}
+
+function Steps({ patched, progress: p, failed }: { patched: boolean; progress: Progress | null; failed: boolean }) {
+  const steps = [...(patched ? ["Download the patch", "Patch a copy", "Check the copy"] : []), "Copy to the SD card"];
+  // Each patched copy is checked as it is made, so both are done once copying starts.
+  const now = p?.task === "copy" ? steps.length - 1 : p?.total ? 1 : 0;
+  return (
+    <ol className="steps">
+      {steps.map((s, i) => (
+        <li key={s} aria-current={i === now ? "step" : undefined}>
+          <i>{i < now ? <Tick /> : i > now ? null : failed ? <Alert /> : <Arrow />}</i>
+          {s}
+          <span className="sr">{i < now ? ", done" : i === now && failed ? ", failed" : ""}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
 
 function Preview(props: {
   plan: Plan | null;
@@ -250,7 +364,8 @@ function Preview(props: {
       </h2>
       <p>
         {going.length > 0 && `${size(bytes)}`}
-        {going.length > 0 && plan.free !== null && `, with ${size(plan.free)} free on the card. `}
+        {going.length > 0 && plan.free !== null && `, with ${size(plan.free)} free on the card`}
+        {going.length > 0 && ". "}
         {by("same").length > 0 && `${count(by("same").length, "game is", "games are")} already there.`}
       </p>
       {full && <p role="alert">There isn't enough space. Select fewer games.</p>}
@@ -284,48 +399,35 @@ function Preview(props: {
           </ul>
         </details>
       )}
-      <footer>
-        <button className="plain" onClick={props.onCancel}>
-          Cancel
-        </button>
+      <footer className="start">
         <button className="main" disabled={!going.length || full} onClick={props.onGo}>
           Send
+        </button>
+        <button className="link" onClick={props.onCancel}>
+          Cancel
         </button>
       </footer>
     </>
   );
 }
 
-function Done({ report: r, single, title, name }: { report: Report; single: boolean; title: string; name: string }) {
+function NotSent({ report: r }: { report: Report }) {
+  if (!r.kept.length && !r.failed.length) return null;
   return (
-    <>
-      <Check className="big good" aria-hidden />
-      {single ? (
-        <h2>{r.copied ? `${title} is on ${name}` : `${title} was already on ${name}`}</h2>
-      ) : (
-        <h2>{count(r.copied, "game")} sent</h2>
-      )}
-      <p>
-        {r.copied > 0 && "Every copy was checked against the original. "}
-        You can now eject the card.
-      </p>
-      {!single && (r.kept.length > 0 || r.failed.length > 0) && (
-        <details open={r.failed.length > 0}>
-          <summary>{count(r.kept.length + r.failed.length, "game")} not sent</summary>
-          <ul className="names">
-            {r.failed.map(([t, why], i) => (
-              <li key={`f${i}`}>
-                {t} <small>{sentence(why)}</small>
-              </li>
-            ))}
-            {r.kept.map((t, i) => (
-              <li key={`k${i}`}>
-                {t} <small>A different file with this name was kept.</small>
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
-    </>
+    <details open={r.failed.length > 0}>
+      <summary>{count(r.kept.length + r.failed.length, "game")} not sent</summary>
+      <ul className="names">
+        {r.failed.map(([t, why], i) => (
+          <li key={`f${i}`}>
+            {t} <small>{sentence(why)}</small>
+          </li>
+        ))}
+        {r.kept.map((t, i) => (
+          <li key={`k${i}`}>
+            {t} <small>A different file with this name was kept.</small>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

@@ -1,190 +1,305 @@
 import { open } from "@tauri-apps/plugin-dialog";
-import { useState } from "react";
-import { api, type Handheld, type Settings, type Snapshot } from "./api";
+import { openUrl } from "@tauri-apps/plugin-opener";
+import { useEffect, useState, type ReactNode } from "react";
+import { About } from "./About";
 import { AddHandheld } from "./AddHandheld";
+import { api, count, size, type Drive, type Handheld, type Settings, type Snapshot } from "./api";
+import { Castle } from "./Castle";
 import { KeyForm } from "./KeyForm";
+import { Arrow } from "./Pixels";
+import { emulatorFor, Emulators, type Runs } from "./PlayWith";
 
+type Page = "all" | "folders" | "add" | "account" | "emulators" | "about" | { handheld: string };
+
+/** One row for each thing that can be changed; each opens a page of its own. */
 export function SettingsPage(props: {
   state: Snapshot;
   scanning: boolean;
+  on: Runs;
+  /** Start on "add a handheld". */
+  adding: boolean;
   onSave: (s: Settings) => Promise<void>;
   onChange: (s: Snapshot) => void;
   onScan: (fresh?: boolean) => void;
+  onFolder: () => Promise<boolean>;
+  onIntro: () => void;
+  onChoose: (handheld: string) => void;
 }) {
   const { state } = props;
   const { settings } = state;
-  const [adding, setAdding] = useState(false);
+  const [page, setPage] = useState<Page>(props.adding ? "add" : "all");
   const [problem, setProblem] = useState<string | null>(null);
-  const save = (s: Settings, rescan = false) =>
-    props.onSave(s).then(
+  const [cards, setCards] = useState<(string | null)[]>([]);
+  const [drives, setDrives] = useState<Drive[]>([]);
+  useEffect(() => {
+    const look = () => {
+      api.connected().then(setCards, () => {});
+      api.drives().then(setDrives, () => {});
+    };
+    look();
+    const timer = setInterval(look, 5000);
+    return () => clearInterval(timer);
+  }, [settings.handhelds]);
+
+  const save = (s: Settings, rescan = false) => {
+    setProblem(null);
+    return props.onSave(s).then(
       () => rescan && props.onScan(),
       (e) => setProblem(String(e)),
     );
-  const pick = (title: string) => open({ directory: true, title });
+  };
+  const back = () => setPage("all");
 
+  if (page === "add") {
+    return (
+      <Shell>
+        <AddHandheld
+          layouts={state.layouts}
+          onAdded={(s, name) => {
+            props.onChange({ ...state, settings: s });
+            props.onChoose(name);
+            back();
+          }}
+          onCancel={back}
+        />
+      </Shell>
+    );
+  }
+  if (page === "about") {
+    return (
+      <Shell>
+        <About onBack={back} />
+      </Shell>
+    );
+  }
+  if (page !== "all") {
+    const handheld = typeof page === "object" ? settings.handhelds.find((h) => h.name === page.handheld) : null;
+    const names = { folders: "ROM folder", account: "Account", emulators: "Emulators" };
+    return (
+      <Shell>
+        <div className="page">
+          <h1>{typeof page === "object" ? page.handheld : names[page]}</h1>
+          {problem && <p role="alert">{problem}.</p>}
+          {page === "folders" && (
+            <Folders state={state} scanning={props.scanning} save={save} onFolder={props.onFolder} onScan={props.onScan} />
+          )}
+          {page === "account" &&
+            (state.has_key ? (
+              <div className="line">
+                <span className="grow">Signed in to RetroAchievements as {settings.account?.name}</span>
+                <button
+                  className="link"
+                  onClick={() =>
+                    api.disconnect().then(
+                      (s) => props.onChange({ ...state, settings: s, has_key: false }),
+                      (e) => setProblem(String(e)),
+                    )
+                  }
+                >
+                  Sign out
+                </button>
+              </div>
+            ) : (
+              <>
+                <p>
+                  The key lets this app read your points. It's in{" "}
+                  <button className="link inline" onClick={() => openUrl("https://retroachievements.org/settings")}>
+                    your settings on retroachievements.org
+                  </button>
+                  , and it stays on this computer.
+                </p>
+                <KeyForm
+                  button="Connect"
+                  onSaved={(s) => {
+                    props.onChange({ ...state, settings: s, has_key: true });
+                    props.onScan();
+                  }}
+                />
+              </>
+            ))}
+          {page === "emulators" && <EmulatorRows state={state} on={props.on} />}
+          {handheld && (
+            <Layout
+              handheld={handheld}
+              state={state}
+              onSave={(layout) =>
+                save({ ...settings, handhelds: settings.handhelds.map((x) => (x === handheld ? { ...x, layout } : x)) })
+              }
+              onRemove={() => {
+                save({ ...settings, handhelds: settings.handhelds.filter((x) => x !== handheld) });
+                back();
+              }}
+            />
+          )}
+          <button className="link" onClick={back}>
+            Back to Settings
+          </button>
+        </div>
+      </Shell>
+    );
+  }
+
+  const [folder, ...more] = settings.rom_folders;
+  const cardState = (i: number) => {
+    if (!cards[i]) return "SD card not in the reader";
+    const drive = drives.filter((d) => cards[i]!.startsWith(d.path)).sort((a, b) => b.path.length - a.path.length)[0];
+    return drive ? `SD card in, ${size(drive.free)} free` : "Connected";
+  };
   return (
-    <div className="settings">
-      <h1>Settings</h1>
-      {problem && <p role="alert">{problem}.</p>}
+    <Shell>
+      <h1 className="sr">Settings</h1>
+      <div className="rows">
+        <Row
+          name={more.length ? "ROM folders" : "ROM folder"}
+          what={
+            folder
+              ? `${folder}${more.length ? ` and ${more.length} more` : ""}, ${count(state.games.length, "game")}`
+              : "Not chosen yet"
+          }
+          action="Change"
+          onClick={() => setPage("folders")}
+        />
+        {settings.handhelds.map((h, i) => (
+          <Row key={h.name} name={h.name} what={cardState(i)} action="Edit" onClick={() => setPage({ handheld: h.name })} />
+        ))}
+        <Row name="New handheld" what="Any handheld, or only an SD card" action="Add" onClick={() => setPage("add")} />
+        <Row
+          name="Account"
+          what={state.has_key ? `Signed in to RetroAchievements as ${settings.account?.name}` : "Not connected yet"}
+          action={state.has_key ? "Change" : "Connect"}
+          onClick={() => setPage("account")}
+        />
+        <Row name="Emulators" what="Which one to use for each system" action="Change" onClick={() => setPage("emulators")} />
+        <Row name="Introduction" what="Shown the first time you open the app" action="Show again" onClick={props.onIntro} />
+        <Row name="About" what="Version 0.1, credits and licences" action="Open" onClick={() => setPage("about")} />
+      </div>
+    </Shell>
+  );
+}
 
-      <section>
-        <h2>ROM folders</h2>
+/** The row of castles stands at the bottom of every settings page. */
+const Shell = ({ children }: { children: ReactNode }) => (
+  <div className="settings">
+    <div className="inside">{children}</div>
+    <div className="town">
+      <Castle
+        place="across"
+        castles={[
+          { earned: 25, total: 25 },
+          { earned: 18, total: 30 },
+          { earned: 40, total: 40 },
+          { earned: 36, total: 64 },
+        ]}
+      />
+    </div>
+  </div>
+);
+
+function Row(props: { name: string; what: string; action: string; onClick: () => void }) {
+  return (
+    <button className="setting" onClick={props.onClick}>
+      <Arrow />
+      <b>{props.name}</b>
+      <span className="grow">{props.what}</span>
+      <u>{props.action}</u>
+    </button>
+  );
+}
+
+function Folders(props: {
+  state: Snapshot;
+  scanning: boolean;
+  save: (s: Settings, rescan?: boolean) => void;
+  onFolder: () => Promise<boolean>;
+  onScan: (fresh?: boolean) => void;
+}) {
+  const { settings } = props.state;
+  return (
+    <>
+      <div className="stack">
         {settings.rom_folders.map((f) => (
           <div className="line" key={f}>
             <span className="path">{f}</span>
-            {settings.rom_folders.length > 1 && (
-              <button
-                className="link"
-                aria-label={`Remove ${f}`}
-                onClick={() => save({ ...settings, rom_folders: settings.rom_folders.filter((x) => x !== f) }, true)}
-              >
-                Remove
-              </button>
-            )}
-          </div>
-        ))}
-        <div className="line">
-          <button
-            className="plain"
-            disabled={props.scanning}
-            onClick={async () => {
-              const path = await pick("Choose a ROM folder");
-              if (path && !settings.rom_folders.includes(path)) {
-                save({ ...settings, rom_folders: [...settings.rom_folders, path] }, true);
-              }
-            }}
-          >
-            Add folder
-          </button>
-          <button className="plain" disabled={props.scanning} onClick={() => props.onScan()}>
-            {props.scanning ? "Looking…" : "Look for new games"}
-          </button>
-        </div>
-      </section>
-
-      <section>
-        <h2>RetroAchievements</h2>
-        {state.has_key ? (
-          <div className="line">
-            <span className="grow">Connected as {settings.account?.name}</span>
             <button
               className="link"
-              onClick={() =>
-                api.disconnect().then(
-                  (s) => props.onChange({ ...state, settings: s, has_key: false }),
-                  (e) => setProblem(String(e)),
-                )
-              }
+              aria-label={`Remove ${f}`}
+              onClick={() => props.save({ ...settings, rom_folders: settings.rom_folders.filter((x) => x !== f) }, true)}
             >
-              Disconnect
+              Remove
             </button>
-          </div>
-        ) : (
-          <KeyForm
-            onSaved={(s) => {
-              props.onChange({ ...state, settings: s, has_key: true });
-              props.onScan();
-            }}
-          />
-        )}
-      </section>
-
-      <section>
-        <h2>Handhelds</h2>
-        {settings.handhelds.map((h) => (
-          <div className="stack wide" key={h.name}>
-            <div className="line">
-              <span className="grow">
-                {h.name} <small>{h.path}</small>
-              </span>
-              <button
-                className="link"
-                aria-label={`Remove ${h.name}`}
-                onClick={() => save({ ...settings, handhelds: settings.handhelds.filter((x) => x !== h) })}
-              >
-                Remove
-              </button>
-            </div>
-            <Folders
-              handheld={h}
-              state={state}
-              onSave={(layout) =>
-                save({ ...settings, handhelds: settings.handhelds.map((x) => (x === h ? { ...h, layout } : x)) })
-              }
-            />
           </div>
         ))}
-        {adding ? (
-          <div className="card">
-            <AddHandheld
-              layouts={state.layouts}
-              onAdded={(s) => {
-                props.onChange({ ...state, settings: s });
-                setAdding(false);
-              }}
-              onCancel={() => setAdding(false)}
-            />
-          </div>
-        ) : (
-          <button className="plain" onClick={() => setAdding(true)}>
-            Add handheld
+        <footer className="start">
+          <button className="main" disabled={props.scanning} onClick={props.onFolder}>
+            {settings.rom_folders.length ? "Add another folder" : "Choose folder"}
           </button>
-        )}
-      </section>
-
-      <details>
-        <summary>More settings</summary>
-        <section>
-          <h2>Patched games</h2>
-          <div className="line">
-            <span className="path">{settings.output_folder}</span>
-            <button
-              className="plain"
-              onClick={async () => {
-                const path = await pick("Choose where to keep patched games");
-                if (path) save({ ...settings, output_folder: path });
-              }}
-            >
-              Change
-            </button>
-          </div>
-        </section>
-        <section>
-          <h2>Game lists</h2>
-          <p className="quiet">These are kept for 30 days. Refresh them if a new game is missing its achievements. That works once a day, to go easy on RetroAchievements.</p>
-          <button className="plain" disabled={props.scanning} onClick={() => props.onScan(true)}>
-            Refresh lists
+          <button className="link" disabled={props.scanning} onClick={() => props.onScan()}>
+            {props.scanning ? "Looking…" : "Look for new games"}
           </button>
-        </section>
-      </details>
+        </footer>
+      </div>
+      <div>
+        <p className="label">Patched games are kept in</p>
+        <div className="line">
+          <span className="path">{settings.output_folder}</span>
+          <button
+            className="link"
+            onClick={async () => {
+              const path = await open({ directory: true, title: "Choose where to keep patched games" });
+              if (path) props.save({ ...settings, output_folder: path });
+            }}
+          >
+            Change<span className="sr"> where patched games are kept</span>
+          </button>
+        </div>
+      </div>
+      <div>
+        <p className="label">Lists from RetroAchievements</p>
+        <div className="line">
+          <span className="grow">Kept for 30 days. Refresh them, at most once a day, if a new game is missing.</span>
+          <button className="link" disabled={props.scanning} onClick={() => props.onScan(true)}>
+            Refresh
+          </button>
+        </div>
+      </div>
+    </>
+  );
+}
 
-      <section>
-        <h2>About</h2>
-        <p>
-          RAAchievementCompanion is not affiliated with or endorsed by RetroAchievements. This app never provides games
-          or helps find them. Use only games you own.
-        </p>
-        <p className="quiet">
-          Achievement data, icons and badges come from RetroAchievements. Patches come from its RAPatches collection and
-          belong to their authors. Game names come from libretro-database, licensed under CC BY-SA 4.0.
-        </p>
-        <Licences />
-      </section>
-    </div>
+function EmulatorRows({ state, on }: { state: Snapshot; on: Runs }) {
+  const [open, setOpen] = useState<{ id: string; name: string } | null>(null);
+  const owned = new Set(state.games.map((g) => g.system));
+  const rows = state.systems.filter((s) => owned.has(s.id) && emulatorFor(s.id, on));
+  return (
+    <>
+      <p>These all earn RetroAchievements. Sign in with your account in the emulator you use.</p>
+      <div className="rows">
+        {rows.map((s) => (
+          <Row key={s.id} name={s.name} what={emulatorFor(s.id, on)!.label} action="Change" onClick={() => setOpen(s)} />
+        ))}
+      </div>
+      {!rows.length && <p>Your systems appear here once the app has read your games.</p>}
+      {open && <Emulators system={open.id} on={on} title={`${open.name} games`} onClose={() => setOpen(null)} />}
+    </>
   );
 }
 
 /** The folder names on one handheld's card. Blank means the app chooses. */
-function Folders(props: { handheld: Handheld; state: Snapshot; onSave: (l: Handheld["layout"]) => void }) {
+function Layout(props: { handheld: Handheld; state: Snapshot; onSave: (l: Handheld["layout"]) => void; onRemove: () => void }) {
   const { state, onSave } = props;
-  const { layout } = props.handheld;
+  const { layout, path } = props.handheld;
   const preset = state.layouts.find((l) => l.id === layout.preset);
   const owned = new Set(state.games.map((g) => g.system));
   return (
-    <details>
-      <summary>Folders on the card</summary>
+    <>
+      <div className="line">
+        <span className="path">Its card or folder was {path}</span>
+        <button className="link" onClick={props.onRemove}>
+          Remove this handheld
+        </button>
+      </div>
       <div className="stack">
-        <p className="quiet">Folders already on the card are used first. Fill in a name only to change it.</p>
+        <p>Folders already on the card are used first. Fill in a name only to change it.</p>
         <label className="folder">
           <span>Runs</span>
           <select value={layout.preset} onChange={(e) => onSave({ ...layout, preset: e.target.value })}>
@@ -218,23 +333,7 @@ function Folders(props: { handheld: Handheld; state: Snapshot; onSave: (l: Handh
             />
           ))}
       </div>
-    </details>
-  );
-}
-
-function Licences() {
-  const [text, setText] = useState<string | null>(null);
-  return (
-    <details
-      className="wide"
-      onToggle={(e) => {
-        if (!e.currentTarget.open || text) return;
-        fetch("/licences.txt").then((r) => r.text()).then(setText, () => setText("The list couldn't be opened."));
-      }}
-    >
-      <summary>Open source licences</summary>
-      <pre tabIndex={0}>{text ?? "Opening…"}</pre>
-    </details>
+    </>
   );
 }
 

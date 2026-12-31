@@ -20,7 +20,7 @@ const games = Array.from({ length: 712 }, (_, i) => {
     id: `g${i}`, title, tags: status === "not_recognised" ? "" : ["(USA)", "(Europe)", "(Japan)"][i % 3],
     system: s.id, system_name: s.name, file: `${title}.zip`, path: `D:\\Games\\${s.id}\\${title}.zip`,
     size: 4e6 + i * 1000, status, by_name: s.id === "psx", game_id: status.startsWith("no") ? null : i + 1,
-    achievements: 42, patches: status === "achievements" ? i % 4 : 0, patchable: s.patchable, made_from: null, error: null,
+    achievements: 24 + ((i * 7) % 60), patchable: s.patchable, made_from: null, patch: null, icon: null, error: null,
   };
 }).sort((a, b) => a.title.localeCompare(b.title));
 const settings = {
@@ -28,7 +28,7 @@ const settings = {
   handhelds: [{ name: "Handheld A", path: "F:\\", layout: { preset: "android", root: null, folders: {} } }, { name: "Handheld B", path: "G:\\", layout: { preset: "onion", root: null, folders: {} } }], account: { name: "player", ulid: "" }, setup_done: true,
 };
 const patch = (n, kind, language, game_title, name) =>
-  ({ system: "snes", game_id: n, game_title, md5: `m${n}${language}`, name, url: "", file: `${n}-${name.split(" (")[0].replaceAll(" ", "")}.zip`, kind, language, made: false });
+  ({ system: "snes", game_id: n, game_title, md5: `m${n}${language}`, name, url: "", kind, language, made: false });
 const data = {
   layouts: JSON.parse(readFileSync("crates/core/src/layouts.json", "utf8")),
   games, systems, settings,
@@ -37,8 +37,8 @@ const data = {
     patch(1, "translation", "Spanish", "Amber Trail", "Amber Trail (USA) (Es) (v2.0).sfc"),
     patch(2, "bonus", null, "Amber Trail [Subset - Speedrun]", "Amber Trail [Subset - Speedrun].sfc"),
   ],
-  hacks: ["Amber Trail: Midnight", "Bramble Knight DX", "Cloud Courier Kaizo", "Ember Isle Redux", "Kite Quest: Storms"].map(
-    (title, i) => ({ game_id: 900 + i, title, system: systems[i].id, system_name: systems[i].name, achievements: 20 + i * 13 })),
+  hacks: ["Amber Trail: Midnight", "Bramble Knight DX", "Cloud Courier Kaizo", "Ember Isle Redux", "Kite Quest: Storms", "Violet Harbour Remix"].map(
+    (title, i) => ({ game_id: 900 + i, title, system: systems[i].id, system_name: systems[i].name, achievements: 20 + i * 13, icon: null })),
 };
 
 function fakeBackend({ data, first }) {
@@ -50,23 +50,36 @@ function fakeBackend({ data, first }) {
   });
   const emit = (payload) => progress.forEach((id) => callbacks[id]?.({ event: "progress", id, payload }));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+  const list = (game, earned) => {
+    const g = data.games.find((x) => x.game_id === game) ?? { achievements: 20 };
+    return Array.from({ length: g.achievements }, (_, i) => ({
+      id: game * 1000 + i, title: ["Night Watch", "No Light Needed", "Untouched"][i % 3], points: [5, 10, 25][i % 3], badge: String(i),
+      description: ["Reach the clock tower", "Clear the cellar in the dark", "Beat the owl without a hit"][i % 3],
+      date: i < earned ? "2026-01-02 10:00:00" : null,
+    }));
+  };
   const commands = {
     "plugin:event|listen": ({ handler }) => (progress.push(handler), handler),
-    start: snapshot, scan_games: snapshot, check_patches: () => data.games, stop: () => null,
-    patches: () => data.patches, search_hacks: () => data.hacks, connected: () => ["F:\\", null],
+    start: snapshot, scan_games: snapshot, stop: () => null,
+    patches: ({ gameId }) => gameId >= 900 ? [{ ...data.patches[0], kind: "hack", md5: "h", game_id: gameId }] : data.patches, search_hacks: () => data.hacks, connected: () => ["F:\\", null],
     drives: () => [{ path: "F:\\", name: "SD CARD", total: 256e9, free: 101e9, removable: true }],
     unreadable_cards: () => data.blocked ?? [], card_layout: () => null,
+    achievements: () => ({ points: 1200, softcore_points: 40, recent: [{ ...list(1, 1)[0], game_id: 1, game_title: "Amber Trail" }], games: data.games.filter((g) => g.game_id && g.status === "achievements")
+      .map((g, i) => ({ game_id: g.game_id, title: g.title, icon: "", last: String(9e5 - i), earned: i % 5 === 4 ? g.achievements : (i * 13) % g.achievements, total: g.achievements })) }),
+    game_achievements: ({ gameId, earned }) => list(gameId, earned),
     preview: ({ ids }) => ({ free: 101e9, items: ids.map((id, i) => ({ id, title: data.games.find((g) => g.id === id).title,
       folder: "Roms\\snes", size: 4e6, state: i % 9 === 8 ? "same" : i === 3 ? "different" : "new" })) }),
     send: async ({ patch }) => {
-      if (patch) await wait(700);
+      if (patch) emit({ task: "patch", done: 0, total: 0 }), await wait(300), emit({ task: "patch", done: 1, total: 3 }), await wait(400);
+      if (patch?.game_id === 905) throw "This patch needs “Violet Harbour”, which isn't in your ROM folders";
       emit({ task: "copy", done: 60, total: 100 });
       await wait(900);
-      return { games: data.games, report: { copied: 1, already_there: 0, kept: [], failed: [], stopped: false } };
+      return { games: data.games, report: { copied: 1, folder: "Roms/snes", already_there: 0, kept: [], failed: [], stopped: false } };
     },
   };
   window.__TAURI_INTERNALS__ = {
     invoke: async (name, args) => commands[name]?.(args) ?? null,
+    convertFileSrc: (path, scheme) => `/${scheme}/${path}`,
     transformCallback: (f) => ((callbacks[next] = f), next++),
   };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener() {} };
@@ -74,63 +87,93 @@ function fakeBackend({ data, first }) {
 
 const browser = await chromium.launch();
 const errors = [];
-const open = async (w, h, scheme, first = false) => {
-  const page = await browser.newPage({ viewport: { width: w, height: h }, colorScheme: scheme, deviceScaleFactor: 2 });
-  page.on("pageerror", (e) => errors.push(e.message));
-  page.on("console", (m) => m.type() === "error" && errors.push(m.text()));
+const badge = readFileSync("src-tauri/icons/32x32.png");
+const open = async (w, h, first = false) => {
+  const page = await browser.newPage({ viewport: { width: w, height: h }, deviceScaleFactor: 2 });
+  page.setDefaultTimeout(5000);
+  page.on("pageerror", (e) => (console.error(e.message), errors.push(e.message)));
+  page.on("console", (m) => m.type() === "error" && (console.error(m.text()), errors.push(m.text())));
+  await page.route("**/Badge/*", (r) => r.fulfill({ body: badge, contentType: "image/png" }));
   await page.addInitScript(fakeBackend, { data, first });
   await page.goto("http://localhost:5173");
   await page.waitForTimeout(500);
-  const shot = (name) => page.screenshot({ path: `${out}/${name}.png` });
-  return { page, shot };
+  const shot = async (name) => {
+    await page.screenshot({ path: `${out}/${name}.png` });
+    if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) errors.push(`${name} scrolls sideways`);
+  };
+  const press = (name) => page.getByRole("button", { name }).first().click();
+  return { page, shot, press };
 };
 
-for (const [size, w, h, scheme] of [["desktop", 1120, 760, "light"], ["handheld", 720, 405, "dark"]]) {
-  const { page, shot } = await open(w, h, scheme);
-  await shot(`${size}-1-games`);
-  await page.getByRole("button", { name: /^Amber Trail NES/ }).first().click();
-  await page.waitForTimeout(200);
-  await page.getByText(/^Play with/).click();
-  await page.getByText("emulator list").scrollIntoViewIfNeeded();
-  await shot(`${size}-2b-emulators`);
-  await page.getByText(/^Play with/).click();
+for (const [size, w, h] of [["desktop", 1280, 800], ["handheld", 960, 540]]) {
+  const { page, shot, press } = await open(w, h);
+  await shot(`${size}-01-games`);
+  await press(/^Amber Trail NES/);
+  await page.waitForTimeout(700);
   await page.getByText("French translation").click();
-  await shot(`${size}-2-game`);
-  await page.getByRole("button", { name: "Send to handheld" }).click();
-  await page.waitForTimeout(300);
-  await shot(`${size}-3-sending`);
-  await page.waitForTimeout(1800);
-  await shot(`${size}-4-sent`);
-  await page.getByRole("button", { name: "Done" }).click();
-  await page.getByRole("button", { name: "Close" }).click();
+  await shot(`${size}-02-game`);
+  await press("Change emulator");
+  await shot(`${size}-03-emulators`);
+  await press("Use this one");
+  await press(/^Send to/);
+  await page.waitForTimeout(900);
+  await shot(`${size}-04-sending`);
+  await page.waitForTimeout(1500);
+  await shot(`${size}-05-sent`);
+  await press("OK");
+  if (size === "handheld") await press("Back");
   await page.getByRole("button", { name: "Select", exact: true }).click();
-  await page.getByRole("button", { name: /^Select all/ }).click();
-  await page.getByRole("button", { name: /^Send \d+ to handheld/ }).click();
+  await press(/^Select all/);
+  await press(/^Send \d+/);
   await page.waitForTimeout(300);
-  await shot(`${size}-5-preview`);
+  await shot(`${size}-06-preview`);
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Patches" }).click();
-  await page.getByRole("button", { name: "Hacks" }).click();
+  await press("Discover");
+  await page.waitForTimeout(900);
+  await shot(`${size}-07-discover`);
+  await press(/Violet Harbour Remix/);
+  await page.waitForTimeout(900);
+  await press(/^Send to/);
+  await page.waitForTimeout(1200);
+  await shot(`${size}-08-missing`);
+  await press("OK");
+  await press("My achievements");
+  await page.waitForTimeout(500);
+  await shot(`${size}-09-my-achievements`);
+  await press("Settings");
   await page.waitForTimeout(200);
-  await shot(`${size}-6-hacks`);
-  await page.getByRole("button", { name: "Settings" }).click();
-  await shot(`${size}-7-settings`);
-  await page.getByText("Folders on the card").nth(1).click();
-  await shot(`${size}-8-folders`);
-  await page.getByRole("button", { name: "Add handheld" }).click();
-  await page.getByRole("radio").first().check();
-  await page.getByLabel("What does it run?").scrollIntoViewIfNeeded();
-  await shot(`${size}-9-add-handheld`);
-  await page.getByText("Open source licences").click();
+  await shot(`${size}-10-settings`);
+  for (const [n, name] of [[11, /^ROM folder/], [12, /^Handheld B/], [13, /^Account/], [14, /^Emulators/], [15, /^About/]]) {
+    await press(name);
+    await page.waitForTimeout(200);
+    await shot(`${size}-${n}-${String(name).replace(/\W+/g, "-").slice(1, -1).toLowerCase()}`);
+    if (n === 15) {
+      await page.getByText("Open source licences").click();
+      await page.waitForTimeout(200);
+      await page.getByText("Open source licences").click();
+    }
+    await press("Back to Settings");
+  }
+  await press(/^New handheld/);
+  await shot(`${size}-16-add-handheld`);
+  await press("Next");
   await page.waitForTimeout(200);
-  await page.getByText("Open source licences").scrollIntoViewIfNeeded();
-  await shot(`${size}-10-about`);
-  const wide = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth);
-  if (wide) errors.push(`${size}: the page scrolls sideways`);
+  await page.locator(".choice").first().click();
+  await shot(`${size}-17-its-card`);
   await page.close();
+
+  const intro = await open(w, h, true);
+  await intro.shot(`${size}-20-intro`);
+  for (const n of [21, 22, 23]) {
+    await intro.press(n === 21 ? "Next" : "Skip");
+    await intro.page.waitForTimeout(100);
+    await intro.shot(`${size}-${n}-intro`);
+  }
+  await intro.press("Done");
+  await intro.page.waitForTimeout(200);
+  await intro.shot(`${size}-24-first-look`);
+  await intro.page.close();
 }
-const { shot } = await open(1120, 760, "light", true);
-await shot("desktop-0-setup");
 await browser.close();
 if (errors.length) {
   console.error(errors);

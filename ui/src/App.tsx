@@ -1,24 +1,31 @@
 import { listen } from "@tauri-apps/api/event";
-import { Gamepad2, Puzzle, Settings as Gear } from "lucide-react";
-import { useCallback, useEffect, useRef, useState } from "react";
-import { api, count, type Game, type Patch, type Progress, type Settings, type Snapshot } from "./api";
+import { open } from "@tauri-apps/plugin-dialog";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { api, count, type Achievements, type Game, type Patch, type Progress, type Settings, type Snapshot } from "./api";
+import { Discover } from "./Discover";
 import { Games } from "./Games";
-import { Patches } from "./Patches";
+import { Intro } from "./Intro";
+import { Mine } from "./Mine";
+import { Arrow } from "./Pixels";
 import { Send } from "./Send";
 import { SettingsPage } from "./SettingsPage";
-import { Setup } from "./Setup";
+import { Target } from "./Target";
 
-type View = "games" | "patches" | "settings";
+type View = "games" | "discover" | "mine" | "settings";
 export interface Sending {
   ids: string[];
   patch: Patch | null;
   title: string;
+  icon: string | null;
+  /** The system, when it is one game. */
+  system: string | null;
 }
 
 const views = [
-  { id: "games", name: "Games", icon: Gamepad2 },
-  { id: "patches", name: "Patches", icon: Puzzle },
-  { id: "settings", name: "Settings", icon: Gear },
+  { id: "games", name: "Games" },
+  { id: "discover", name: "Discover" },
+  { id: "mine", name: "My achievements" },
+  { id: "settings", name: "Settings" },
 ] as const;
 
 export function App() {
@@ -26,52 +33,60 @@ export function App() {
   const [view, setView] = useState<View>("games");
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
-  const [checking, setChecking] = useState<Progress | null>(null);
-  const [checked, setChecked] = useState(false);
   const [problem, setProblem] = useState<string | null>(null);
   const [sending, setSending] = useState<Sending | null>(null);
   const [handheld, setHandheld] = useState(() => localStorage.getItem("handheld"));
+  const [mine, setMine] = useState<Achievements | null>(null);
+  const [mineProblem, setMineProblem] = useState<string | null>(null);
+  /** The introduction, opened again from Settings. */
+  const [intro, setIntro] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [first, setFirst] = useState<string | null>(null);
   const scanNow = useRef(false);
+  const scanAgain = useRef(false);
+
+  // The app keeps this for a while, so asking each time the window comes back is cheap.
+  const hasKey = !!state?.has_key;
+  useEffect(() => {
+    if (!hasKey) return setMine(null);
+    const look = () => void api.achievements(false).then(
+        (m) => (setMine(m), setMineProblem(null)),
+        (e) => setMineProblem(String(e)),
+      );
+    look();
+    addEventListener("focus", look);
+    return () => removeEventListener("focus", look);
+  }, [hasKey]);
+  const scores = useMemo(() => new Map(mine?.games.map((g) => [g.game_id, g])), [mine]);
 
   const setGames = (games: Game[]) => setState((s) => s && { ...s, games });
 
   const scan = useCallback(async (fresh = false) => {
-    if (scanNow.current) return;
+    // Something changed during a scan, such as the account, so look once more after it.
+    if (scanNow.current) return void (scanAgain.current = true);
     scanNow.current = true;
     setScanning(true);
     setProgress(null);
     setProblem(null);
     try {
-      await api.stop("check");
       const next = await api.scan(fresh);
       setState(next);
       setProblem(next.problems[0] ?? null);
-      setChecked(false);
     } catch (e) {
       if (e !== "Stopped") setProblem(String(e));
     } finally {
       scanNow.current = false;
       setScanning(false);
+      if (scanAgain.current) {
+        scanAgain.current = false;
+        scan();
+      }
     }
   }, []);
 
-  // RetroAchievements asks apps not to call more than they need, so only once someone looks.
-  const wanted = view === "patches" && !!state?.has_key && !scanning && !checked;
-  useEffect(() => {
-    if (!wanted) return;
-    setChecked(true);
-    api
-      .checkPatches()
-      .then(setGames)
-      // Stopping is not a problem, and the next time carries on where this left off.
-      .catch((e) => e !== "Stopped" && setProblem(String(e)))
-      .finally(() => setChecking(null));
-  }, [wanted]);
-
   useEffect(() => {
     const off = listen<Progress>("progress", ({ payload }) => {
-      if (payload.task === "check") setChecking(payload);
-      else if (payload.task === "scan" || payload.task === "lists") setProgress(payload);
+      if (payload.task === "scan" || payload.task === "lists") setProgress(payload);
     });
     api
       .start()
@@ -83,7 +98,7 @@ export function App() {
     return () => void off.then((f) => f());
   }, [scan]);
 
-  if (!state) return <p className="center quiet">{problem ?? "Opening…"}</p>;
+  if (!state) return <p className="center">{problem ?? "Opening…"}</p>;
 
   const save = async (settings: Settings) => {
     await api.saveSettings(settings);
@@ -99,20 +114,50 @@ export function App() {
   // A handheld with folder names of its own could be either, so assume the simplest list.
   const on = current ? (state.layouts.find((l) => l.id === current.layout.preset)?.runs ?? "linux") : "windows";
 
-  if (!state.settings.setup_done) {
+  const chooseFolder = async () => {
+    const path = await open({ directory: true, title: "Choose a ROM folder" });
+    if (!path) return false;
+    if (!state.settings.rom_folders.includes(path)) {
+      try {
+        await save({ ...state.settings, rom_folders: [...state.settings.rom_folders, path] });
+      } catch (e) {
+        setProblem(String(e));
+        return false;
+      }
+    }
+    scan();
+    return true;
+  };
+
+  if (!state.settings.setup_done || intro) {
     return (
-      <Setup
-        state={state}
-        onChange={setState}
-        onDone={async () => {
-          await save({ ...state.settings, setup_done: true });
-          scan();
+      <Intro
+        games={state.games}
+        played={new Set(mine?.games.filter((g) => g.earned).map((g) => g.game_id))}
+        settings={state.settings}
+        hasKey={state.has_key}
+        handheld={current}
+        scanning={scanning}
+        progress={progress}
+        onFolder={chooseFolder}
+        onConnected={(settings) => {
+          setState((s) => s && { ...s, settings, has_key: true });
+          if (settings.rom_folders.length) scan();
+        }}
+        onDone={(game) => {
+          setIntro(false);
+          setFirst(game);
+          setView("games");
+          if (!state.settings.setup_done) save({ ...state.settings, setup_done: true }).catch((e) => setProblem(String(e)));
         }}
       />
     );
   }
 
-  const send = (ids: string[], patch: Patch | null, title: string) => setSending({ ids, patch, title });
+  const go = (to: View, add = false) => {
+    setAdding(add);
+    setView(to);
+  };
   const handheldPicker = handhelds.length > 1 && current && (
     <select
       aria-label="Handheld"
@@ -125,6 +170,10 @@ export function App() {
     </select>
   );
 
+  const target = (
+    <Target handhelds={handhelds} current={current} onChoose={chooseHandheld} onAdd={() => go("settings", true)} />
+  );
+
   return (
     <div className="app">
       <nav aria-label="Main">
@@ -132,9 +181,9 @@ export function App() {
           <button
             key={v.id}
             aria-current={view === v.id ? "page" : undefined}
-            onClick={() => setView(v.id)}
+            onClick={() => go(v.id)}
           >
-            <v.icon size={20} strokeWidth={1.75} aria-hidden />
+            <Arrow />
             {v.name}
           </button>
         ))}
@@ -154,30 +203,55 @@ export function App() {
         {view === "games" && (
           <Games
             games={state.games}
-            systems={state.systems}
+            scores={scores}
             hasKey={state.has_key}
             scanning={scanning}
             progress={progress}
             picker={handheldPicker}
+            target={target}
+            handheld={current?.name ?? null}
             on={on}
-            onSend={send}
-            onSettings={() => setView("settings")}
+            onSend={setSending}
+            onFolder={chooseFolder}
+            first={first}
           />
         )}
-        {view === "patches" && (
-          <Patches
+        {view === "discover" && (
+          <Discover
             games={state.games}
             systems={state.systems}
             hasKey={state.has_key}
-            checking={checking}
-            picker={handheldPicker}
+            scanning={scanning}
+            target={target}
+            handheld={current?.name ?? null}
             on={on}
-            onSend={send}
-            onSettings={() => setView("settings")}
+            onSend={setSending}
+            onSettings={() => go("settings")}
+          />
+        )}
+        {view === "mine" && (
+          <Mine
+            mine={mine}
+            problem={mineProblem}
+            hasKey={state.has_key}
+            onGames={() => go("games")}
+            onSettings={() => go("settings")}
           />
         )}
         {view === "settings" && (
-          <SettingsPage state={state} scanning={scanning} onSave={save} onChange={setState} onScan={scan} />
+          <SettingsPage
+            key={String(adding)}
+            state={state}
+            scanning={scanning}
+            on={on}
+            adding={adding}
+            onSave={save}
+            onChange={setState}
+            onScan={scan}
+            onFolder={chooseFolder}
+            onIntro={() => setIntro(true)}
+            onChoose={chooseHandheld}
+          />
         )}
         <p className="sr" aria-live="polite">
           {scanning ? "Reading your games" : count(state.games.length, "game")}
@@ -190,6 +264,8 @@ export function App() {
           handhelds={handhelds}
           layouts={state.layouts}
           current={current}
+          on={on}
+          onScan={scan}
           onChoose={chooseHandheld}
           onSettings={(settings) => setState((s) => s && { ...s, settings })}
           onGames={setGames}

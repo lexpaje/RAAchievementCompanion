@@ -50,6 +50,9 @@ pub struct Made {
     pub title: String,
     pub md5: String,
     pub made_from: String,
+    /// The patch's name inside its download, which by convention holds its author.
+    #[serde(default)]
+    pub patch: String,
 }
 
 impl Store {

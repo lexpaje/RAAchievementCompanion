@@ -295,7 +295,7 @@ fn scan_patch_and_copy() {
     let roms = w.scan(vec![]);
     let (lists, problems) = w.lists(&roms, Some("good"));
     assert_eq!(problems, Vec::<String>::new());
-    let games = lists.games(&roms, &[], &w.net, &w.store);
+    let games = lists.games(&roms, &[]);
     let status = |title: &str| {
         let g = games.iter().find(|g| g.title == title).unwrap_or_else(|| panic!("{title} missing"));
         (g.system.as_str(), g.status, g.by_name)
@@ -312,12 +312,6 @@ fn scan_patch_and_copy() {
     assert_eq!(status("thing"), ("mystery", Status::NotRecognised, false));
     assert_eq!(games.len(), 10, "tracks and pictures aren't games");
 
-    // Patch counts are unknown until asked, then counted with bonus sets.
-    let kart = |g: &[companion_core::library::Game]| g.iter().find(|g| g.title == "Test Kart").unwrap().patches;
-    assert_eq!(kart(&games), None);
-    lists.check_patches(&games, &w.net, &w.store, "good", &job(&NO)).unwrap();
-    assert_eq!(kart(&lists.games(&roms, &[], &w.net, &w.store)), Some(3));
-
     // Four ways in: IPS found through its readme, BPS past a copier header, N64 byte order, wrong result.
     let out = w.dir.path().join("patched");
     let make = |system: &str, game: u32, name: &str| {
@@ -329,7 +323,7 @@ fn scan_patch_and_copy() {
     let hack = &lists.search_hacks("remix quest", None)[0];
     let (o, hack) = make("nes", hack.game_id, "Test Quest - Remix");
     let hack = hack.unwrap();
-    assert_eq!((o.kind, o.file.as_str()), (PatchKind::Hack, "2-Remix.zip"));
+    assert_eq!((o.kind, hack.patch.as_str()), (PatchKind::Hack, "Test Quest - Remix"));
     assert_eq!(hack.path, out.join("nes").join("Test Quest - Remix.nes"));
     assert!(fs::read(&hack.path).unwrap().starts_with(b"NES\x1a"));
     let (o, land) = make("snes", 3, "Test Land (Fr)");
@@ -362,7 +356,7 @@ fn scan_patch_and_copy() {
     let mut layout = Layout::default();
     layout.folders.insert("snes".into(), "SuperNES".into());
     let made = [hack, land, kart];
-    let all = lists.games(&roms, &made, &w.net, &w.store);
+    let all = lists.games(&roms, &made);
     assert_eq!(all.iter().filter(|g| g.made_from.is_some()).count(), 3);
     let items = || -> Vec<Item> {
         all.iter()
@@ -457,7 +451,7 @@ fn a_refused_key_is_explained_and_never_leaked() {
     assert_eq!(problems.len(), 1);
     assert!(problems[0].contains("didn't accept your API key"));
     assert_eq!(w.log.lock().unwrap().iter().filter(|p| p.contains("wrong")).count(), 1);
-    let games = lists.games(&roms, &[], &w.net, &w.store);
+    let games = lists.games(&roms, &[]);
     assert_eq!(games.iter().find(|g| g.title == "Quiet Game").unwrap().status, Status::NotChecked);
 
     let mut offline = Net::new();
@@ -487,6 +481,16 @@ fn progress_is_read_in_pages_and_remembered() {
         ("/API_GetUserCompletionProgress.php?y=good&u=01U&c=500&o=0".into(), page(0..500)),
         ("/API_GetUserCompletionProgress.php?y=good&u=01U&c=500&o=500".into(), page(500..501)),
         (
+            "/API_GetGameInfoAndUserProgress.php?y=good&g=7&u=01U".into(),
+            serde_json::json!({"Achievements": {
+                "8": {"ID": 8, "Title": "Later", "Points": 5, "BadgeName": "08", "DisplayOrder": 2, "MemAddr": "0xH00"},
+                "9": {"ID": 9, "Title": "First", "Points": 5, "BadgeName": "09", "DisplayOrder": 1,
+                    "DateEarned": "2026-01-01 10:00:00", "MemAddr": "0xH00"},
+            }})
+            .to_string()
+            .into(),
+        ),
+        (
             "/API_GetUserRecentAchievements.php?y=good&u=01U&m=43200".into(),
             serde_json::json!([unlock(1, "2026-01-01 10:00:00"), unlock(2, "2026-01-02 10:00:00")])
                 .to_string()
@@ -507,6 +511,15 @@ fn progress_is_read_in_pages_and_remembered() {
     let requests = log.lock().unwrap().len();
     assert_eq!(net.achievements(&store, "good", &account, true).unwrap(), all);
     assert_eq!(log.lock().unwrap().len(), requests, "remembered");
+
+    let look = |earned| net.game_achievements(&store, "good", &account, 7, earned).unwrap();
+    let list = look(1);
+    assert_eq!(list.iter().map(|a| (a.id, a.date.is_some())).collect::<Vec<_>>(), [(9, true), (8, false)]);
+    look(1);
+    assert_eq!(log.lock().unwrap().len(), requests + 1);
+    for file in walkdir::WalkDir::new(dir.path()).into_iter().flatten().filter(|f| f.file_type().is_file()) {
+        assert!(!fs::read_to_string(file.path()).unwrap().contains("0xH00"), "trigger logic is never kept");
+    }
 }
 
 #[test]
@@ -546,6 +559,21 @@ fn stopping_a_copy_leaves_no_partial_file() {
     let stop = AtomicBool::new(true);
     assert!(card::copy(&plan, false, &job(&stop)).unwrap().stopped);
     assert_eq!(snapshot(&card), []);
+}
+
+#[test]
+fn every_emulator_link_may_be_opened() {
+    let read = |path: &str| -> serde_json::Value {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        serde_json::from_slice(&fs::read(root.join(path)).unwrap()).unwrap()
+    };
+    let list = read("ui/src/emulators.json");
+    let allowed = read("src-tauri/capabilities/default.json")["permissions"][2]["allow"].to_string();
+    let links = list["emulators"].as_object().unwrap().values().map(|e| &e["url"]);
+    for url in links.chain([&list["source"]]).map(|u| u.as_str().unwrap()) {
+        let covered = url.starts_with("https://retroachievements.org/") || allowed.contains(&format!("\"{url}\""));
+        assert!(covered, "{url}");
+    }
 }
 
 #[test]

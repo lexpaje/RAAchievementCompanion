@@ -68,11 +68,25 @@ pub struct Progress {
     pub game_id: u32,
     pub title: String,
     pub system_name: String,
+    pub icon: String,
     pub earned: u32,
     pub total: u32,
     /// Such as "beaten-hardcore" or "mastered".
     pub award: Option<String>,
     pub last: Option<String>,
+}
+
+/// What a player can do in a game. How the server detects it is never read or kept.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Achievement {
+    pub id: u32,
+    pub title: String,
+    pub description: String,
+    pub points: u32,
+    pub badge: String,
+    pub order: u32,
+    /// When it was earned, in UTC.
+    pub date: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -228,6 +242,35 @@ impl Net {
             games: games.into_iter().flatten().collect(),
             recent,
         };
+        store.put(&file, &all)?;
+        Ok(all)
+    }
+
+    /// Asked again only when the player has earned something new, or after 30 days.
+    pub fn game_achievements(
+        &self,
+        store: &Store,
+        key: &str,
+        account: &Account,
+        game: u32,
+        earned: u32,
+    ) -> Result<Vec<Achievement>> {
+        let file = format!("game-{}-{game}", crate::names::safe_file_name(&account.ulid));
+        if let Some(hit) = store.cached::<Vec<Achievement>>(&file, 30 * DAY) {
+            let known = hit.iter().filter(|a| a.date.is_some()).count();
+            if known >= earned as usize || store.cached::<Vec<Achievement>>(&file, 900).is_some() {
+                return Ok(hit);
+            }
+        }
+        let id = game.to_string();
+        let args = [("g", id.as_str()), ("u", account.ulid.as_str())];
+        let value = self.ra("API_GetGameInfoAndUserProgress.php", key, &args)?;
+        // An object by id, or an empty list when there are none.
+        let mut all: Vec<Achievement> = match &value["Achievements"] {
+            Value::Object(map) => map.values().filter_map(parse_achievement).collect(),
+            _ => vec![],
+        };
+        all.sort_by_key(|a| (a.order, a.id));
         store.put(&file, &all)?;
         Ok(all)
     }
@@ -445,10 +488,23 @@ fn parse_progress(v: &Value) -> Option<Progress> {
         game_id: number(&v["GameID"])?,
         title: text(&v["Title"]),
         system_name: text(&v["ConsoleName"]),
+        icon: text(&v["ImageIcon"]),
         earned: number(&v["NumAwarded"]).unwrap_or(0),
         total: number(&v["MaxPossible"]).unwrap_or(0),
         award: v["HighestAwardKind"].as_str().map(Into::into),
         last: v["MostRecentAwardedDate"].as_str().map(Into::into),
+    })
+}
+
+fn parse_achievement(v: &Value) -> Option<Achievement> {
+    Some(Achievement {
+        id: number(&v["ID"])?,
+        title: text(&v["Title"]),
+        description: text(&v["Description"]),
+        points: number(&v["Points"]).unwrap_or(0),
+        badge: text(&v["BadgeName"]),
+        order: number(&v["DisplayOrder"]).unwrap_or(0),
+        date: v["DateEarned"].as_str().or_else(|| v["DateEarnedHardcore"].as_str()).map(Into::into),
     })
 }
 

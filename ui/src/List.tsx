@@ -1,5 +1,5 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useRef, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 
 /** A long list of rows. Arrow keys (and a D-pad) move between them. */
 export function List<T>(props: {
@@ -8,6 +8,7 @@ export function List<T>(props: {
   id: (item: T) => string | number;
   selected: string | number | null;
   onOpen: (item: T) => void;
+  onFocus?: (item: T) => void;
   lead?: (item: T) => ReactNode;
   children: (item: T) => ReactNode;
 }) {
@@ -16,12 +17,18 @@ export function List<T>(props: {
   const rows = useVirtualizer({
     count: items.length,
     getScrollElement: () => box.current,
-    estimateSize: () => 60,
+    estimateSize: () => 56,
     overscan: 12,
   });
 
+  // Open on the selected row, wherever it is.
+  useEffect(() => {
+    const at = items.findIndex((i) => props.id(i) === props.selected);
+    if (at > 0) rows.scrollToIndex(at, { align: "center" });
+  }, []);
+
   const move = (e: KeyboardEvent, from: number) => {
-    const page = Math.max(1, Math.floor((box.current?.clientHeight ?? 600) / 60) - 1);
+    const page = Math.max(1, Math.floor((box.current?.clientHeight ?? 600) / 56) - 1);
     const step = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page, Home: -Infinity, End: Infinity }[e.key];
     if (step === undefined) return;
     const to = Math.min(items.length - 1, Math.max(0, from + step));
@@ -55,6 +62,7 @@ export function List<T>(props: {
                 data-row={v.index}
                 aria-pressed={id === props.selected}
                 onClick={() => props.onOpen(item)}
+                onFocus={() => props.onFocus?.(item)}
                 onKeyDown={(e) => move(e, v.index)}
               >
                 {props.children(item)}

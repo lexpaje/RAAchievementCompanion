@@ -1,13 +1,58 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "windows": ["main"],
+  "windows": [
+    "main"
+  ],
   "permissions": [
     "core:default",
     "dialog:allow-open",
     {
       "identifier": "opener:allow-open-url",
-      "allow": [{ "url": "https://retroachievements.org/*" }]
+      "allow": [
+        {
+          "url": "https://retroachievements.org/*"
+        },
+        {
+          "url": "https://docs.retroachievements.org/general/emulator-support-and-issues"
+        },
+        {
+          "url": "https://armsx2.net/"
+        },
+        {
+          "url": "https://dolphin-emu.org/"
+        },
+        {
+          "url": "https://github.com/Luna-Project64/Luna-Project64/releases"
+        },
+        {
+          "url": "https://github.com/flyinghead/flycast/releases"
+        },
+        {
+          "url": "https://github.com/rafaelvcaetano/melonDS-android/releases"
+        },
+        {
+          "url": "https://pcsx2.net/"
+        },
+        {
+          "url": "https://pizzaemulators.com/"
+        },
+        {
+          "url": "https://tasvideos.org/Bizhawk"
+        },
+        {
+          "url": "https://www.duckstation.org/"
+        },
+        {
+          "url": "https://www.ppsspp.org/"
+        },
+        {
+          "url": "https://www.retroarch.com/"
+        },
+        {
+          "url": "https://www.yabasanshiro.com/"
+        }
+      ]
     }
   ]
 }

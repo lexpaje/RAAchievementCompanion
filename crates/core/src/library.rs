@@ -1,7 +1,7 @@
 //! Turning scanned files into named games with an achievement status.
 
 use crate::names::{is_tagged, key, plain, ra_keys, subset};
-use crate::net::{DatRom, Net, RaGame, RaHash};
+use crate::net::{DatRom, Net, RaGame};
 use crate::scan::Rom;
 use crate::store::{Made, Store};
 use crate::systems::{self, System};
@@ -42,11 +42,11 @@ pub struct Game {
     pub game_id: Option<u32>,
     pub achievements: u32,
     pub icon: Option<String>,
-    /// Patched versions on offer; None until the app has asked.
-    pub patches: Option<usize>,
     pub patchable: bool,
     /// Made by this app; holds the name of the original.
     pub made_from: Option<String>,
+    /// The patch it was made with; the name usually holds the author.
+    pub patch: Option<String>,
     pub error: Option<String>,
 }
 
@@ -68,9 +68,6 @@ pub struct PatchOption {
     pub md5: String,
     pub name: String,
     pub url: String,
-    /// The patch's own file name, which often names its author.
-    #[serde(default)]
-    pub file: String,
     pub kind: PatchKind,
     pub language: Option<String>,
     #[serde(default)]
@@ -231,27 +228,8 @@ impl Lists {
         lists
     }
 
-    pub fn games(&self, roms: &[Rom], made: &[Made], net: &Net, store: &Store) -> Vec<Game> {
-        let mut asked: HashMap<u32, Option<Vec<RaHash>>> = HashMap::new();
+    pub fn games(&self, roms: &[Rom], made: &[Made]) -> Vec<Game> {
         let mut games: Vec<Game> = roms.iter().map(|r| self.identify(r)).collect();
-        for g in &mut games {
-            let (Some(id), true) = (g.game_id, g.patchable) else { continue };
-            let Some(ra) = self.ra.get(g.system.as_str()) else { continue };
-            let family = ra.family(id);
-            let mut count = Some(0);
-            for member in family {
-                let hashes = asked
-                    .entry(member.id)
-                    .or_insert_with(|| net.ra_hashes_cached(store, member.id));
-                count = match (count, hashes) {
-                    (Some(c), Some(h)) => {
-                        Some(c + h.iter().filter(|h| h.patch_url.is_some()).count())
-                    }
-                    _ => None,
-                };
-            }
-            g.patches = count;
-        }
         for m in made {
             let Ok(meta) = m.path.metadata() else { continue };
             let listed = self.ra.get(m.system.as_str()).and_then(|r| r.game(m.game_id));
@@ -269,9 +247,9 @@ impl Lists {
                 game_id: Some(m.game_id),
                 achievements: listed.map_or(0, |g| g.achievements),
                 icon: icon(listed),
-                patches: None,
                 patchable: false,
                 made_from: Some(m.made_from.clone()),
+                patch: Some(m.patch.clone()).filter(|p| !p.is_empty()),
                 error: None,
             });
         }
@@ -345,35 +323,11 @@ impl Lists {
             game_id: found.map(|g| g.id),
             achievements: found.map_or(0, |g| g.achievements),
             icon: icon(found),
-            patches: None,
             patchable: system.is_some_and(|s| s.patchable),
             made_from: None,
+            patch: None,
             error: rom.error.clone(),
         }
-    }
-
-    /// Asks RetroAchievements which of the user's games have patched versions.
-    pub fn check_patches(
-        &self,
-        games: &[Game],
-        net: &Net,
-        store: &Store,
-        key: &str,
-        job: &Job,
-    ) -> Result<()> {
-        let mut ids = BTreeSet::new();
-        for g in games.iter().filter(|g| g.patchable) {
-            if let (Some(id), Some(ra)) = (g.game_id, self.ra.get(g.system.as_str())) {
-                ids.extend(ra.family(id).iter().map(|g| g.id));
-            }
-        }
-        for (n, id) in ids.iter().enumerate() {
-            job.check()?;
-            job.progress(n, ids.len());
-            net.ra_hashes(store, *id, key)?;
-        }
-        job.progress(ids.len(), ids.len());
-        Ok(())
     }
 
     /// Patched versions of one RetroAchievements game, including its bonus sets.
@@ -401,9 +355,6 @@ impl Lists {
                     made: made.iter().any(|m| m.md5 == h.md5 && m.path.is_file()),
                     name: if h.name.is_empty() { tidy(&game.title) } else { h.name },
                     md5: h.md5,
-                    file: crate::net::patch_path(&url)
-                        .and_then(|p| p.rsplit('/').next().map(Into::into))
-                        .unwrap_or_default(),
                     url,
                     kind,
                     language,
@@ -416,9 +367,6 @@ impl Lists {
     /// Hacks and other fan-made versions have entries of their own, so they are found by title.
     pub fn search_hacks(&self, text: &str, only: Option<&str>) -> Vec<Hack> {
         let words: Vec<String> = text.to_lowercase().split_whitespace().map(Into::into).collect();
-        if words.is_empty() && only.is_none() {
-            return vec![];
-        }
         let mut out = Vec::new();
         let wanted = |s: &&System| s.patchable && only.is_none_or(|o| o == s.id);
         for system in systems::SYSTEMS.iter().filter(wanted) {

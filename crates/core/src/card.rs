@@ -163,6 +163,8 @@ pub struct Plan {
 #[derive(Debug, Default, Serialize)]
 pub struct Report {
     pub copied: usize,
+    /// Where the first game went, such as "Roms/snes".
+    pub folder: String,
     pub already_there: usize,
     pub kept: Vec<String>,
     pub failed: Vec<(String, String)>,
@@ -268,7 +270,10 @@ fn sources(path: &Path) -> Vec<PathBuf> {
 }
 
 pub fn copy(plan: &Plan, replace: bool, job: &Job) -> Result<Report> {
-    let mut report = Report::default();
+    let mut report = Report {
+        folder: plan.items.first().map_or(String::new(), |i| i.folder.clone()),
+        ..Report::default()
+    };
     let todo: Vec<&Planned> = plan
         .items
         .iter()
