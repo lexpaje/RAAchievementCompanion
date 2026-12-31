@@ -3089,3 +3089,53 @@ nav > .k {
   column-gap: inherit;
   align-items: center;
 }
+
+/* Popular games */
+.win .rows.popu:not(.disc) .row:not(.set) {
+  grid-template-columns: 48px minmax(0, 1fr) 124px;
+}
+.and .popu .row {
+  grid-template-columns: 48px minmax(0, 1fr) 112px;
+}
+.popu .ach.dn {
+  text-align: right;
+}
+.tall.popp .pb {
+  margin-top: 16px;
+}
+/* Five tabs and both shoulder buttons fit beside the page. */
+.p6 nav {
+  gap: 16px;
+}
+/* The tools of the menu give way, never the tabs. */
+.win nav .tools {
+  min-width: 0;
+}
+.win nav .seek {
+  flex: 0 1 104px;
+  width: auto;
+}
+.win nav .popper {
+  min-width: 0;
+}
+.win nav .popper > button {
+  max-width: 100%;
+}
+.win nav .popper .word {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.nar:not(.solo) nav {
+  gap: 14px;
+}
+.nar:not(.solo) nav > button {
+  font-size: 17px;
+}
+.nar:not(.solo) nav .tools {
+  gap: 10px;
+}
+@media (min-width: 1500px) and (max-width: 1620px) {
+  .fhd nav {
+    gap: 16px;
+  }
+}

@@ -182,7 +182,7 @@ function One({ id }: { id: Setting }) {
           <h2>Patched copies are kept in</h2>
           <Kv k="The same folder as the original" />
           <h2>Lists</h2>
-          <Kv k="Achievements, kept 30 days. Patches, kept a week.">
+          <Kv k="Achievements, kept 30 days. Patches and popular games, kept a week.">
             <button className="lk" disabled={app.scanning} onClick={() => scan(true)}>
               Refresh
             </button>

@@ -7,6 +7,7 @@ use companion_core::layouts::{self, Layout, Preset};
 use companion_core::library::{made_id, Game, Lists};
 use companion_core::net::{Achievement, Achievements, Net};
 use companion_core::offers::Offer;
+use companion_core::popular::{self, Popular};
 use companion_core::scan::{self, Rom};
 use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
@@ -332,6 +333,18 @@ async fn offers(app: State<'_, Arc<App>>) -> Reply<Option<Vec<Offer>>> {
     work(&app, |app| Ok(app.data().lists.offers())).await
 }
 
+/// The games with the most players, or None while not connected.
+#[tauri::command]
+async fn popular_games(app: State<'_, Arc<App>>) -> Reply<Option<Popular>> {
+    work(&app, |app| {
+        let Some(key) = secret::get() else { return Ok(None) };
+        let roms = app.data().roms;
+        let owned = roms.iter().map(|r| r.system.as_str()).collect();
+        Ok(Some(popular::popular(&app.net, &app.store, &key, &owned)))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn drives(app: State<'_, Arc<App>>) -> Reply<Vec<Drive>> {
     work(&app, |_| Ok(card::drives())).await
@@ -596,6 +609,7 @@ pub fn run() {
             save_settings,
             scan_games,
             offers,
+            popular_games,
             remove_copy,
             android_cores,
             drives,
