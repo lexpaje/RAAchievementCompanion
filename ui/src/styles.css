@@ -3039,3 +3039,6 @@ nav > .k {
 .pad .mine:focus-within .shelf .on:not(:focus) .face {
   outline: 0;
 }
+.two .tr:last-child {
+  justify-content: flex-end;
+}

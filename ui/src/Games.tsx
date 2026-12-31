@@ -137,6 +137,7 @@ export function Games({ band }: { band: ReactNode }) {
     app.select(r.game.id);
   };
   const openPanel = (p: Panel) => {
+    setLetter(null);
     setPanel(p);
     setOpen(true);
     enterPage();

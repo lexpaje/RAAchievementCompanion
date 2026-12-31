@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { count, type Game, type Kind, type Progress } from "./api";
 import { useApp } from "./context";
 import { device, refocus, useKeys, useLook, type Hint } from "./device";
-import { Bar, Cover, Drawn, Gear, Go, Halves, Line, Page, Sq, drawnBadges, drawnCovers } from "./kit";
+import { Bar, Cover, Drawn, Fb, Gear, Go, Halves, Line, Page, Sq, drawnBadges, drawnCovers } from "./kit";
 import { useKeyForm } from "./KeyForm";
 import { kinds, type Scores } from "./model";
 
@@ -51,7 +51,7 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
       title: "Choose your ROM folder",
       text: has
         ? `Tassei looks for your games in ${settings.rom_folders.join(" and ")}. Your files are never changed, moved or deleted.`
-        : "Tassei reads your games and marks the ones that have a hack, a translation or an improvement. Your files are never changed, moved or deleted.",
+        : "Tassei reads your games and shows which ones can be patched. Your files are never changed, moved or deleted.",
       go: has ? <Go look="ink" onClick={next}>Next</Go> : <Go look="ink" onClick={async () => (await chooseFolder()) && next()}>Choose folder</Go>,
       skip: "Skip",
       body: has && <Line onClick={chooseFolder}>Add another folder</Line>,
@@ -121,8 +121,14 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
             {now.go}
             {!(device && look.solo) && (
               <div className="two">
-                {step > 1 ? <Line onClick={() => setStep(step - 1)}>Back</Line> : <span />}
-                {now.skip && <Line onClick={skip}>{now.skip}</Line>}
+                {step > 1 ? <Line onClick={() => setStep(step - 1)}>
+                    <Fb of="B" />
+                    <span>Back</span>
+                  </Line> : <span />}
+                {now.skip && <Line onClick={skip}>
+                    <Fb of="X" />
+                    <span>{now.skip}</span>
+                  </Line>}
               </div>
             )}
           </>

@@ -123,6 +123,9 @@ export const Points = ({ score: s }: { score: Score }) => (
 /** The A button drawn on the thing that A does. Only handhelds show it. */
 const A = () => (device ? <i className="fb">{swapped() ? "B" : "A"}</i> : null);
 
+/** The sign of a button, beside what it does. */
+export const Fb = ({ of }: { of: "B" | "X" }) => (device ? <i className="fb">{of === "B" && swapped() ? "A" : of}</i> : null);
+
 /** The one big button of a page. */
 export function Go(props: { children: string; look?: "ink" | "quiet" | "lt"; onClick?: () => void; disabled?: boolean }) {
   return (
