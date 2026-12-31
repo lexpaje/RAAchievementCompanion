@@ -28,7 +28,19 @@ export function PickFolder({ onPick }: { onPick: (path: string | null) => void }
     if (!allowed) return;
     const all: Drive[] = JSON.parse(device?.drives() ?? "[]");
     setDrives(all);
-    api.romFolders(all.map((d) => d.path)).then(setFound, () => setFound([]));
+    let live = true;
+    // Right after permission is given, Android can still show the drives as empty.
+    const look = (again: number) =>
+      api.romFolders(all.map((d) => d.path)).then(
+        (f) => {
+          if (!live) return;
+          if (f.length || !again) setFound(f);
+          else setTimeout(look, 1000, again - 1);
+        },
+        () => live && setFound([]),
+      );
+    look(4);
+    return () => void (live = false);
   }, [allowed]);
   useEffect(() => {
     let live = true;

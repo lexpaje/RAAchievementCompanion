@@ -36,7 +36,15 @@ object Device {
     webView.settings.loadWithOverviewMode = true
     webView.settings.setSupportZoom(false)
     webView.isVerticalScrollBarEnabled = false
+    webView.isFocusable = true
+    webView.isFocusableInTouchMode = true
+    webView.requestFocus()
     webView.addJavascriptInterface(Bridge(), "AndroidDevice")
+  }
+
+  /** Without this the page doesn't know that it is in use, and shows no focus. */
+  fun focus() {
+    page?.let { if (!it.hasFocus()) it.requestFocus() }
   }
 
   fun detach(owner: MainActivity) {
@@ -97,6 +105,7 @@ object Device {
   }
 
   private fun press(name: String) {
+    focus()
     page?.evaluateJavascript("window.__pad ? window.__pad('$name') : false") { used ->
       // Back on a main screen leaves the app, as people expect.
       if (name == "back" && used != "true") activity?.moveTaskToBack(true)

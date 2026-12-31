@@ -619,6 +619,11 @@ dialog,
     -4px 0 var(--cream), 4px 0 var(--cream), 0 -4px var(--cream), 0 4px var(--cream);
 }
 dialog {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  margin: auto;
+  height: fit-content;
   outline: 12px solid var(--ink);
   outline-offset: 4px;
   width: calc(100vw - 40px);

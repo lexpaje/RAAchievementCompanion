@@ -255,6 +255,13 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await start.page.waitForTimeout(800);
   await start.shot("22-folders");
   await start.see("SD card, ROMs");
+  await start.pad("a");
+  await start.page.waitForTimeout(500);
+  await start.see("Connect your account");
+  await start.pad("down", "down", "left");
+  await start.shot("23-account");
+  await start.pad("a");
+  await start.see("Sign in where you play");
   await start.page.close();
 }
 await browser.close();

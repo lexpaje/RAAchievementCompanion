@@ -42,6 +42,9 @@ adb shell 'mkdir -p /sdcard/ROMs/nes /sdcard/ROMs/gba
 adb shell settings put secure immersive_mode_confirmations confirmed
 adb logcat -c
 adb shell am start -W -n $app/.MainActivity
+sleep 12
+adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$out/ui.xml"
+tap "Got it" || tap "GOT IT"
 see "Old games" 20; shot 1-intro
 keys BUTTON_A BUTTON_A
 see "Let the app see"; shot 2-permission
@@ -54,13 +57,10 @@ else
 fi
 adb shell am start -W -n $app/.MainActivity
 see "system"; see "found"; shot 4-folders
-keys BUTTON_A; sleep 3; shot 5-after-folder
-for n in 6 7 8 9; do
-  adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1
-  adb exec-out cat /sdcard/ui.xml > "$out/ui.xml"
-  grep -q "All systems" "$out/ui.xml" && break
-  tap Skip || tap Done || tap "Go to my games" || tap "Not now"; shot $n-introduction
-done
+keys BUTTON_A; see "Connect your account"; shot 5-account
+# Down past the two text fields to "Skip".
+keys DPAD_DOWN DPAD_DOWN DPAD_LEFT BUTTON_A; see "Sign in where you play"; shot 6-emulator
+keys BUTTON_A; sleep 3; shot 7-after-introduction
 see "Amber Trail" 20; see "Cloud Courier"; shot 10-games
 keys DPAD_DOWN BUTTON_A
 see "Nothing to patch"; shot 11-game

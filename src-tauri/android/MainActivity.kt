@@ -26,6 +26,7 @@ class MainActivity : TauriActivity() {
   override fun onWindowFocusChanged(hasFocus: Boolean) {
     super.onWindowFocusChanged(hasFocus)
     if (!hasFocus) return
+    Device.focus()
     val bars = WindowCompat.getInsetsController(window, window.decorView)
     bars.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
     bars.hide(WindowInsetsCompat.Type.systemBars())
