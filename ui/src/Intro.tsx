@@ -99,6 +99,7 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
       </div>
       <Page
         className="ip"
+        tall={!!device && look.solo && step !== 4}
         key={step}
         label={now.title}
         hints={hints}

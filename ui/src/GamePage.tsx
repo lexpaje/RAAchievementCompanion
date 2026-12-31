@@ -135,7 +135,7 @@ const gives = (g: Game, o: Offer) =>
           : `Nicer to play, ${count(o.achievements, "achievement")}`
       : g.status === "other_version"
         ? count(o.achievements, "achievement")
-        : `Same ${count(o.achievements, "achievement")}`;
+        : `${o.game_id === g.game_id && o.achievements === g.achievements ? "Same " : ""}${count(o.achievements, "achievement")}`;
 
 function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string | null; setPicked: (file: string | null) => void }) {
   const { game: g, onPanel, picked, setPicked } = props;
@@ -371,7 +371,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
             <small>New copy, your original stays as it is.</small>
           </span>
         </div>
-        {!tight && where}
+        {where}
         <Go onClick={() => start(pick)}>{sends && hand ? "Patch a copy and send" : "Patch a copy"}</Go>
       </>
     ) : (

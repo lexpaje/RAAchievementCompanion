@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { count, day, type Achievement } from "./api";
 import { Nav } from "./App";
 import { useAchievements, useApp } from "./context";
-import { enterPage, useLook, usingButtons } from "./device";
+import { device, enterPage, useLook, usingButtons } from "./device";
 import { Next, ScoreBlock, Achieve } from "./GamePage";
 import { Badge, Cup, Drawn, Go, Head, I, Icon, ListHints, Page, Points, Star, drawnBadges } from "./kit";
 import { doneIn, scoreOf, type Scores } from "./model";
@@ -67,6 +67,7 @@ export function Mine() {
   const at: Chosen = chosen ?? { game: played.find((g) => g.game_id === last?.game_id) ?? played[0], badge: last ? { ...last } : null };
   const choose = (c: Chosen) => setChosen(c);
   const openIt = (c: Chosen) => (choose(c), setOpen(true), usingButtons() && enterPage());
+  const shelf = !device ? SHELF : look.solo ? 6 : 5;
   const n = look.name === "win fhd" ? 14 : look.name === "win" ? 9 : 7;
   const earned = played.reduce((sum, g) => sum + g.earned, 0);
   return (
@@ -92,12 +93,13 @@ export function Mine() {
                   <b>Finished</b> <span>{done.length}</span>
                 </div>
                 <div className="shelf">
-                  {done.slice(0, every ? done.length : SHELF).map((g, i) => (
+                  {done.slice(0, every ? done.length : shelf).map((g, i) => (
                     <button
                       key={g.game_id}
                       className={at.game === g && !at.badge ? "on" : ""}
                       aria-label={`${g.title}, ${doneIn(g) === "hard" ? "mastered" : "completed"}`}
                       title={g.title}
+                      data-says="Show the game"
                       onClick={() => openIt({ game: g, badge: null })}
                       onFocus={() => usingButtons() && choose({ game: g, badge: null })}
                     >
@@ -111,8 +113,8 @@ export function Mine() {
                     </button>
                   ))}
                 </div>
-                {done.length > SHELF && !every && (
-                  <button className="lk rest" onClick={() => setEvery(true)}>
+                {done.length > shelf && !every && (
+                  <button className="lk rest" data-says="Show all" onClick={() => setEvery(true)}>
                     Show all {done.length}
                   </button>
                 )}
@@ -129,7 +131,7 @@ export function Mine() {
             {some < playing.length && <End onSeen={() => setSome((x) => x + MORE)} />}
           </div>
         </div>
-        <ListHints of={[["A", "Show the game"]]} />
+        <ListHints of={[["A", ""]]} />
       </div>
       <MinePage at={at} />
     </>
@@ -172,6 +174,7 @@ function Playing(props: { game: Played; n: number; at: Chosen; onChoose: (c: Cho
           ? row.map((a) => (
               <button
                 key={a.id}
+                data-says="Show the game"
                 className={a.id === chosen ? "on" : ""}
                 aria-label={`${a.title}${a.date ? "" : ", not earned yet"}`}
                 onClick={() => props.onOpen({ game: g, badge: a })}

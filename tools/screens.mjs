@@ -39,7 +39,7 @@ const offer = (g, kind, name, title = g.title) => offers.push({
   title, name, kind, achievements: 20 + ((offers.length * 13) % 60), points: 400, icon: `/Images/${(offers.length + 7) % 15}.png`, file: `${g.system}/${kind}/${offers.length}.zip`,
 });
 const can = games.filter((g) => g.patchable && g.game_id);
-offer(can[0], "improvement", "Widescreen"), offer(can[0], "translation", "French"), offer(can[0], "translation", "Spanish"), offer(can[0], "subset", "Speedrun"), offer(can[0], "hack", "Amber Trail: Midnight", "Amber Trail: Midnight");
+offer(can[0], "improvement", "Widescreen"), offer(can[0], "translation", "French"), offer(can[0], "translation", "Spanish"), offer(can[0], "subset", "Speedrun", "Amber Trail: Speedrun"), offer(can[0], "hack", "Amber Trail: Midnight", "Amber Trail: Midnight");
 offer(can[1], "improvement", "Reduced flashing"), offer(can[2], "translation", "English"), offer(can[3], "subset", "No damage"), offer(can[4], "other", "DX");
 for (let i = 0; i < 70; i++) offer(can[5], "hack", `${can[5].title.split(":")[0]}: Remix ${i + 1}`, `${can[5].title.split(":")[0]}: Remix ${i + 1}`);
 for (let i = 6; i < 60; i += 2) offer(can[i], ["hack", "translation", "improvement"][i % 3], ["Redux", "German", "Bug fixes"][i % 3], i % 3 ? can[i].title : `${can[i].title} Redux`);
@@ -328,6 +328,9 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await pad("y");
   await shot("11-show");
   await see("Nearly finished");
+  await pad("b", "a");
+  await page.waitForTimeout(300);
+  if (await page.getByText("Nearly finished").count()) errors.push(`${size}: the "Show" page came back`);
   await pad("b", "x");
   await shot("12-search");
   await pad("b", "r1");

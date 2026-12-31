@@ -37,7 +37,8 @@ export type Emus = Record<string, Found>;
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
-async function onAndroid(): Promise<Emus> {
+/** `first` gets what is known before RetroArch has answered, which can take two seconds. */
+async function onAndroid(first: (found: Emus) => void): Promise<Emus> {
   const versions: Record<string, string> = JSON.parse(
     device!.installed(JSON.stringify(Object.values(emulators).flatMap((e) => e.android ?? []))),
   );
@@ -51,6 +52,7 @@ async function onAndroid(): Promise<Emus> {
     const storage = (JSON.parse(device!.drives()) as { path: string }[])[0]?.path;
     const set = storage && (await api.androidRetroArch(storage, app).catch(() => null));
     if (set) Object.assign(out[name], { achievements: set.achievements, signed_in: set.signed_in, hardcore: set.hardcore });
+    first({ ...out });
     device!.askForCores(app);
     for (let i = 0; i < 10; i++) {
       await pause(200);
@@ -75,7 +77,7 @@ export interface EmuState {
 export function useEmulators(): EmuState {
   const [all, setAll] = useState<Emus | null>(null);
   const again = useCallback(
-    () => void (device ? onAndroid() : api.findEmulators().then(onWindows)).then(setAll, () => setAll((old) => old ?? {})),
+    () => void (device ? onAndroid((found) => setAll((old) => old ?? found)) : api.findEmulators().then(onWindows)).then(setAll, () => setAll((old) => old ?? {})),
     [],
   );
   useEffect(() => {
@@ -155,7 +157,7 @@ const tone = { yes: "ok", no: "bad", none: "none" } as Record<string, string>;
 
 function Status({ name, system }: { name: string; system: string | null }) {
   const { emus, owned } = useApp();
-  const s = status(name, emus.all?.[name], system, owned.map((o) => o.id));
+  const s = status(name, emus.all?.[name], system, owned.filter((o) => o.patchable).map((o) => o.id));
   return (
     <span className={`mk es ${tone[s.state]}`}>
       <Sq k={marks[s.state]} />
@@ -228,7 +230,7 @@ function One(props: { name: string; system: System | null; more?: (name: string)
   const cores =
     found?.cores && !system
       ? owned
-          .filter((s) => coreOf(s.id))
+          .filter((s) => s.patchable && coreOf(s.id))
           .map((s) => ({ s, there: found.cores!.includes(s.id) }))
           .sort((a, b) => Number(a.there) - Number(b.there))
       : [];

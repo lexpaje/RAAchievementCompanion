@@ -49,7 +49,7 @@ export const kindShort: Record<Kind, string> = {
 /** Which kinds a list of patches holds, each once. */
 export const kindsIn = (all: { kind: Kind }[]) => kindOrder.filter((k) => all.some((o) => o.kind === k));
 /** What a patch is called where it stands by itself. */
-export const fullName = (o: Offer) => (o.kind === "hack" ? o.title : o.kind === "subset" ? `${o.from}: ${o.name}` : `${o.title}, ${o.name}`);
+export const fullName = (o: Offer) => (o.kind === "hack" || o.kind === "subset" ? o.title : `${o.title}, ${o.name}`);
 
 export const groups: Record<Group, string> = {
   can: "Can be patched",

@@ -52,10 +52,15 @@ const measure = (): Look => {
   return { solo, wide: w >= 1500, brief: false, name: `win${size}` };
 };
 let now = measure();
+const remeasure = () => {
+  const next = measure();
+  if (next.name !== now.name || next.solo !== now.solo || next.wide !== now.wide) now = next;
+};
 const onResize = (f: () => void) => {
+  // Android gives the page its real width a moment after the start.
+  remeasure();
   const look = () => {
-    const next = measure();
-    if (next.name !== now.name || next.solo !== now.solo || next.wide !== now.wide) now = next;
+    remeasure();
     f();
   };
   addEventListener("resize", look);
@@ -89,7 +94,7 @@ function noticeFocus() {
   if (!e || e === document.body) return;
   if (!page) {
     delete document.documentElement.dataset.go;
-    return setFocus({ zone: "list", a: "Open" });
+    return setFocus({ zone: "list", a: e.dataset.says ?? "Open" });
   }
   // On a version, A already does what the big button does.
   const go = e.matches(".go, .opt[data-go]") && page.querySelector<HTMLElement>(".go");
@@ -152,13 +157,14 @@ function fit() {
 type Keys = Partial<Record<Key, () => void>>;
 const layers: { current: Keys }[] = [];
 
-/** Says what buttons do while a part of the screen is there. The newest part goes first. */
-export function useKeys(keys: Keys, on = true) {
+/** Says what buttons do while a part of the screen is there. The newest part goes first, a `last` one after all others. */
+export function useKeys(keys: Keys, on = true, last = false) {
   const mine = useRef(keys);
   mine.current = keys;
   useEffect(() => {
     if (!on) return;
-    layers.push(mine);
+    if (last) layers.unshift(mine);
+    else layers.push(mine);
     return () => void layers.splice(layers.indexOf(mine), 1);
   }, [on]);
 }

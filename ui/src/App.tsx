@@ -129,7 +129,7 @@ export function App() {
     return (state?.systems ?? []).filter((s) => there.has(s.id));
   }, [games, state?.systems]);
   const onHand = useMemo(() => new Set(hand ? state?.sent[hand.name] : []), [state?.sent, hand?.name]);
-  useKeys({ b: () => (setOpen(false), leavePage()) }, open);
+  useKeys({ b: () => (setOpen(false), leavePage()) }, open, true);
 
   if (!state) return <p className="opening">{problem ?? "Opening…"}</p>;
 

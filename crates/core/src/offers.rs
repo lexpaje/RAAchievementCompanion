@@ -83,8 +83,11 @@ pub fn offers(files: &[Listed], ra: &HashMap<&'static str, RaIndex>) -> Vec<Offe
             system: system.into(),
             game_id: id,
             original,
+            title: match kind {
+                PatchKind::Subset => format!("{from}: {name}"),
+                _ => tidy(first_title(&game.title)),
+            },
             from,
-            title: tidy(first_title(&game.title)),
             name,
             kind,
             achievements: game.achievements,

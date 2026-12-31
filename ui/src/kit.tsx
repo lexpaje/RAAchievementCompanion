@@ -222,8 +222,12 @@ export function Page(props: {
   onBack?: () => void;
   back?: boolean;
   label?: string;
+  /** One column, also where there is room for two. */
+  tall?: boolean;
 }) {
-  const { solo, wide } = useLook();
+  const look = useLook();
+  const { solo } = look;
+  const wide = look.wide && !props.tall;
   const { setHints } = useContext(Pages);
   const hints: Hint[] = props.hints ?? [["A", ""], ["B", "Back"]];
   const said = JSON.stringify(hints);

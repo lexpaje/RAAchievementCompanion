@@ -711,9 +711,9 @@ nav > button.on {
 }
 .letter {
   position: absolute;
-  right: 40px;
+  left: 50%;
   top: 50%;
-  margin-top: -50px;
+  margin: -50px 0 0 -50px;
   width: 100px;
   height: 100px;
   border-radius: 12px;
@@ -3030,4 +3030,12 @@ dialog .places {
 }
 dialog h1 {
   padding-bottom: 12px;
+}
+nav > .k {
+  align-self: center;
+  height: auto;
+}
+/* With buttons, only the place where the focus is looks chosen. */
+.pad .mine:focus-within .shelf .on:not(:focus) .face {
+  outline: 0;
 }

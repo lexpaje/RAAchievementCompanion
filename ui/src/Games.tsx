@@ -172,6 +172,7 @@ export function Games({ band }: { band: ReactNode }) {
     x: () => {
       if (inPage) return chosen && plainPage && openPanel("emu");
       setSearching(true);
+      setLetter(null);
       setTimeout(() => list.current?.querySelector<HTMLInputElement>(".seek input")?.focus(), 50);
     },
     y: () => (inPage ? chosen?.game_id && plainPage && openPanel("ach") : openPanel("view")),
