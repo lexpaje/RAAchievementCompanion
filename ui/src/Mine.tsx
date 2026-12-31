@@ -4,7 +4,7 @@ import { Nav } from "./App";
 import { useAchievements, useApp } from "./context";
 import { device, enterPage, useLook, usingButtons } from "./device";
 import { Next, ScoreBlock, Achieve } from "./GamePage";
-import { Badge, Cup, Drawn, Go, Head, I, Icon, ListHints, Page, Points, Star, drawnBadges } from "./kit";
+import { Badge, Cells, Cup, Drawn, Go, Head, I, Icon, ListHints, Page, Points, Star, drawnBadges } from "./kit";
 import { doneIn, scoreOf, type Scores } from "./model";
 
 type Played = Scores extends Map<number, infer G> ? G : never;
@@ -249,8 +249,10 @@ function MinePage({ at: { game: g, badge: a } }: { at: Chosen }) {
     >
       {mineToo ? (
         <button className="made" onClick={() => showGame(mineToo.id)}>
-          {game}
-          <I n="next" />
+          <Cells>
+            {game}
+            <I n="next" />
+          </Cells>
         </button>
       ) : (
         <div className="made">{game}</div>

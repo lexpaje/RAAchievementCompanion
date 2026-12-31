@@ -3081,3 +3081,11 @@ nav > .k {
 .bdx {
   margin-top: 16px;
 }
+/* Inside a button that can't have columns itself. */
+.cells {
+  display: grid;
+  width: 100%;
+  grid-template-columns: inherit;
+  column-gap: inherit;
+  align-items: center;
+}

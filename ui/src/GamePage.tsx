@@ -6,7 +6,7 @@ import { device, refocus, useLook, type Hint } from "./device";
 import { EmulatorsFor, PlayRow } from "./Emulators";
 import { FlowPage, sentence } from "./flow";
 import type { Panel } from "./Games";
-import { Badge, Bar, Console, Cup, Go, Head, Held, I, Icon, Kv, Line, Opt, Page, Recommended, Sq } from "./kit";
+import { Badge, Bar, Cells, Console, Cup, Go, Head, Held, I, Icon, Kv, Line, Opt, Page, Recommended, Sq } from "./kit";
 import { cure, kinds, region, scoreOf, systemName, type Score } from "./model";
 
 /** Versions of one kind shown before the rest is only counted. Some games have hundreds of hacks. */
@@ -275,12 +275,14 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
       <>
         {original && (
           <button className="made" onClick={() => app.showGame(original.id)}>
-            <Icon path={original.icon} />
-            <span>
-              <small>Copy made from</small>
-              <b>{original.title}</b>
-            </span>
-            <I n="next" />
+            <Cells>
+              <Icon path={original.icon} />
+              <span>
+                <small>Copy made from</small>
+                <b>{original.title}</b>
+              </span>
+              <I n="next" />
+            </Cells>
           </button>
         )}
         {!original && <p className="tip">Made from {g.made_from}.</p>}
@@ -540,11 +542,13 @@ function Remove({ game: g, onBack }: { game: Game; onBack: () => void }) {
 }
 const Tick = (props: { on: boolean; disabled?: boolean; onChange: (yes: boolean) => void; children: ReactNode; sub?: string }) => (
   <button className="cl" role="checkbox" aria-checked={props.on} disabled={props.disabled} onClick={() => props.onChange(!props.on)}>
-    <i className={props.on ? "ck on" : "ck"}>{props.on && <I n="check" />}</i>
-    <span>
-      <b>{props.children}</b>
-      {props.sub && <small>{props.sub}</small>}
-    </span>
+    <Cells>
+      <i className={props.on ? "ck on" : "ck"}>{props.on && <I n="check" />}</i>
+      <span>
+        <b>{props.children}</b>
+        {props.sub && <small>{props.sub}</small>}
+      </span>
+    </Cells>
   </button>
 );
 

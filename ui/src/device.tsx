@@ -144,6 +144,18 @@ function hasGap(): boolean {
   return works;
 }
 
+/** Browser parts before 2020 don't lay out a button's own content in columns (see Cells in kit.tsx). */
+export const plainButtons = (() => {
+  const b = document.createElement("button");
+  b.className = "probe";
+  b.style.cssText = "display:grid;grid-template-columns:9px 9px";
+  b.append(document.createElement("i"), document.createElement("i"));
+  document.documentElement.append(b);
+  const [one, two] = [...b.children].map((e) => e.getBoundingClientRect().left);
+  b.remove();
+  return one === two;
+})();
+
 /** Handhelds report very different densities. Lay out for about 480 to 720 rows, so text stays readable. */
 function fit() {
   const w = screen.width * devicePixelRatio;

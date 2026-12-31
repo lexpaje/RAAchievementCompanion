@@ -5,7 +5,7 @@ import { useApp } from "./context";
 import { device, enterPage, leavePage, useFocus, useKeys, useLook, usingButtons } from "./device";
 import { Filling } from "./flow";
 import { GamePage, PickPage } from "./GamePage";
-import { Bar, Console, Gear, Go, I, Icon, KindIcon, KindsPage, ListHints, Opt, Page, Points, Sq, groupMark } from "./kit";
+import { Bar, Cells, Console, Gear, Go, I, Icon, KindIcon, KindsPage, ListHints, Opt, Page, Points, Sq, groupMark } from "./kit";
 import { List } from "./List";
 import {
   byTitle,
@@ -456,9 +456,11 @@ export function Pop(props: {
               aria-checked={id === props.value}
               onClick={() => (props.onChoose(id), setOpen(false))}
             >
-              <i>{id === props.value && <I n="check" />}</i>
-              {props.picture && <i className="cc">{props.picture(id)}</i>}
-              {name}
+              <Cells>
+                <i>{id === props.value && <I n="check" />}</i>
+                {props.picture && <i className="cc">{props.picture(id)}</i>}
+                {name}
+              </Cells>
             </button>
           ))}
         </div>

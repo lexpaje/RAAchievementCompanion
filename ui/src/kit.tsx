@@ -2,8 +2,11 @@ import { createContext, useContext, useEffect, useLayoutEffect, useRef, useState
 import { picture, type Achievement, type Kind } from "./api";
 import { badges, covers, icons, star } from "./drawings";
 import { gear } from "./gear";
-import { device, Hints, swapped, useFocus, useLook, type Hint } from "./device";
+import { device, Hints, plainButtons, swapped, useFocus, useLook, type Hint } from "./device";
 import { kinds, kindSays, ownKinds, type Group, type Score } from "./model";
+
+/** What stands in columns inside a button. Old browser parts need a box around it, with the button's own columns. */
+export const Cells = ({ children }: { children: ReactNode }) => (plainButtons ? <span className="cells">{children}</span> : <>{children}</>);
 
 /* ---- drawings ---- */
 
@@ -165,12 +168,14 @@ export function Opt(props: {
       onClick={props.onChoose}
       onFocus={() => props.go && document.documentElement.classList.contains("pad") && props.onChoose()}
     >
-      <u />
-      <span>
-        <b>{props.title}</b>
-        {props.sub && <small>{props.sub}</small>}
-      </span>
-      {props.side && <small className="sd">{props.side}</small>}
+      <Cells>
+        <u />
+        <span>
+          <b>{props.title}</b>
+          {props.sub && <small>{props.sub}</small>}
+        </span>
+        {props.side && <small className="sd">{props.side}</small>}
+      </Cells>
     </button>
   );
 }

@@ -1,6 +1,7 @@
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import { enterPage, useLook } from "./device";
+import { Cells } from "./kit";
 
 /** A long list of rows with headings between them. Arrow keys (and a D-pad) move between the rows. */
 export function List<T>(props: {
@@ -98,7 +99,9 @@ export function List<T>(props: {
                   onFocus={() => props.onSelect(item)}
                   onKeyDown={(e) => move(e, v.index)}
                 >
-                  {props.children(item)}
+                  <Cells>
+                    {props.children(item)}
+                  </Cells>
                 </button>
               </div>
             );

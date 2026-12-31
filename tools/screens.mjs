@@ -299,6 +299,10 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
     // Old browser parts refuse these selectors, and the whole screen fails with them.
     if (size === "android-old")
       await page.addInitScript(() => {
+        // They also don't lay out what is in a button in columns.
+        const plain = new CSSStyleSheet();
+        plain.replaceSync("button.probe, button.row, button.opt, button.made, button.cl, button.er, .pop button { display: block !important }");
+        document.adoptedStyleSheets = [plain];
         for (const [on, name] of [[Element, "matches"], [Element, "closest"], ...[Element, Document].flatMap((c) => [[c, "querySelector"], [c, "querySelectorAll"]])]) {
           const real = on.prototype[name];
           on.prototype[name] = function (s) {

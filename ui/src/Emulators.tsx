@@ -5,7 +5,7 @@ import { api, type System } from "./api";
 import { useApp } from "./context";
 import { device, useKeys } from "./device";
 import list from "./emulators.json";
-import { Console, I, Line, Page, Sq } from "./kit";
+import { Cells, Console, I, Line, Page, Sq } from "./kit";
 import { systemName } from "./model";
 
 /** What the games are played on. */
@@ -197,13 +197,15 @@ function Row({ name, system, onOpen }: { name: string; system: string | null; on
   const plays = systemsOf(name, state.systems);
   return (
     <button className={found ? "er" : "er gray"} onClick={onOpen}>
-      <span className="en">
-        <b>{name}</b>
-        {!system && <small>{plays.length > 6 ? "Most systems" : plays.map((s) => systemName({ system: s.id, system_name: s.name }, true)).join(", ")}</small>}
-        <small>{modes(name)}</small>
-      </span>
-      {found ? <Status name={name} system={system} /> : <i />}
-      <I n="next" />
+      <Cells>
+        <span className="en">
+          <b>{name}</b>
+          {!system && <small>{plays.length > 6 ? "Most systems" : plays.map((s) => systemName({ system: s.id, system_name: s.name }, true)).join(", ")}</small>}
+          <small>{modes(name)}</small>
+        </span>
+        {found ? <Status name={name} system={system} /> : <i />}
+        <I n="next" />
+      </Cells>
     </button>
   );
 }
