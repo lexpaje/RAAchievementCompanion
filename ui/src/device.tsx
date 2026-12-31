@@ -5,6 +5,7 @@ interface Device {
   canReadFiles(): boolean;
   askForFiles(): void;
   drives(): string;
+  installed(packages: string): string;
 }
 declare global {
   interface Window {

@@ -20,6 +20,7 @@ zip = { version = "9", default-features = false, features = ["deflate"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+winreg = "0.56"
 
 # Windows uses its own TLS. Android has none that Rust can reach, so it brings one.
 [target.'cfg(not(target_os = "android"))'.dependencies]

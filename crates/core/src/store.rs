@@ -20,6 +20,8 @@ pub struct Settings {
     pub handhelds: Vec<Handheld>,
     pub account: Option<crate::net::Account>,
     pub setup_done: bool,
+    /// Where the user said an emulator is.
+    pub emulator_folders: Vec<PathBuf>,
 }
 
 /// A card or folder the user gave a name.

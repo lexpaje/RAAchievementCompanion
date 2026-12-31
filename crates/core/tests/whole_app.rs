@@ -12,7 +12,7 @@ use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::net::TcpListener;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -595,6 +595,13 @@ fn every_emulator_link_may_be_opened() {
         let covered = url.starts_with("https://retroachievements.org/") || allowed.contains(&format!("\"{url}\""));
         assert!(covered, "{url}");
     }
+    // The app can look for every emulator that it names.
+    let known: Vec<_> = companion_core::emulators::PROGRAMS.iter().map(|(name, _)| *name).collect();
+    for (name, e) in list["emulators"].as_object().unwrap() {
+        let runs = e["runs"].to_string();
+        assert_eq!(runs.contains("windows"), known.contains(&name.as_str()), "{name}");
+        assert_eq!(runs.contains("android"), e["android"].is_array(), "{name}");
+    }
 }
 
 #[test]
@@ -609,4 +616,103 @@ fn xdelta_patches_apply() {
     let mut wrong = source.to_vec();
     wrong[20000] ^= 1;
     assert!(companion_core::patch::apply(patch, &wrong, work.path()).is_err());
+}
+
+fn put(path: &Path, text: &str) {
+    fs::create_dir_all(path.parent().unwrap()).unwrap();
+    fs::write(path, text).unwrap();
+}
+
+#[test]
+fn emulators_are_found_and_only_read() {
+    use companion_core::emulators::{look_in, read, retroarch_on_android, Places};
+    let pc = tempfile::tempdir().unwrap();
+    let at = |p: &str| pc.path().join(p);
+    for exe in [
+        "Emu/RetroArch/retroarch.exe",
+        "Emu/RetroArch/uninstall.exe",
+        "Emu/Duck/duckstation-qt-x64-ReleaseLTCG.exe",
+        "Emu/Pcsx2/pcsx2-qt.exe",
+        "Emu/Dolphin/Dolphin.exe",
+        "Emu/Dolphin/DolphinTool.exe",
+        "Emu/PPSSPP/PPSSPPWindows64.exe",
+        "Emu/Flycast/flycast.exe",
+        "Emu/BizHawk/EmuHawk.exe",
+        "Emu/RANes/RANes64.exe",
+        "Emu/Plain/Project64.exe",
+        "Emu/Other/Project64.exe",
+        "roms/nes/retroarch.exe",
+        "a/b/c/d/e/skyemu.exe",
+    ] {
+        put(&at(exe), "");
+    }
+    put(
+        &at("Emu/RetroArch/retroarch.cfg"),
+        "cheevos_enable = \"true\"\ncheevos_username = \"SECRETNAME\"\ncheevos_token = \"SECRETTOKEN\"\n\
+         cheevos_hardcore_mode_enable = \"false\"\nlibretro_directory = \":\\cores\"\n",
+    );
+    put(&at("Emu/RetroArch/cores/fceumm_libretro.dll"), "");
+    put(&at("Emu/RetroArch/cores/unknown_libretro.dll"), "");
+    put(&at("docs/DuckStation/settings.ini"), "[Main]\nEnabled = true\n[Cheevos]\nEnabled = false\nChallengeMode = true\nToken = SECRETTOKEN\n");
+    put(&at("docs/PCSX2/inis/PCSX2.ini"), "[Achievements]\nEnabled = true\nUsername = SECRETNAME\n");
+    put(&at("docs/PCSX2/inis/secrets.ini"), "[Achievements]\nToken = SECRETTOKEN\n");
+    put(&at("roaming/Dolphin Emulator/Config/RetroAchievements.ini"), "[Achievements]\r\nEnabled = True\r\nApiToken = \r\n");
+    put(&at("Emu/PPSSPP/memstick/PSP/SYSTEM/ppsspp.ini"), "\u{feff}[Achievements]\nAchievementsEnable = True\n");
+    put(&at("Emu/Flycast/emu.cfg"), "[achievements]\nEnabled = yes\nHardcoreMode = no\nToken = SECRETTOKEN\n");
+    put(&at("Emu/BizHawk/config.ini"), r#"{"RAUsername": "SECRETNAME", "RAToken": "SECRETTOKEN", "RAHardcoreMode": true}"#);
+    put(&at("Emu/RANes/RAPrefs_RANes.cfg"), r#"{"Username": "SECRETNAME", "Token": "", "Hardcore Active": false}"#);
+    put(&at("Emu/Other/RAPrefs_LunaProject64.cfg"), r#"{"Token": "SECRETTOKEN"}"#);
+    let before: Vec<_> = files(pc.path());
+
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    let mut found = look_in(pc.path(), 4, &[at("roms")], until);
+    found.sort();
+    let names: Vec<_> = found.iter().map(|(n, _)| *n).collect();
+    let all = ["BizHawk", "Dolphin", "DuckStation", "Flycast", "Luna's Project64", "PCSX2", "PPSSPP", "RANes", "RetroArch"];
+    assert_eq!(names, all);
+
+    let places = Places { documents: Some(at("docs")), roaming: Some(at("roaming")), ..Places::default() };
+    let setups: Vec<_> = found.iter().map(|(n, folder)| read(n, folder, &places)).collect();
+    let (yes, no) = (Some(true), Some(false));
+    let state: Vec<_> = setups.iter().map(|s| (s.achievements, s.signed_in, s.hardcore)).collect();
+    assert_eq!(state, [
+        (yes, yes, yes), // BizHawk
+        (yes, no, yes),  // Dolphin
+        (no, yes, yes),  // DuckStation
+        (yes, yes, no),  // Flycast
+        (yes, yes, yes), // Luna's Project64
+        (yes, yes, no),  // PCSX2
+        (yes, no, yes),  // PPSSPP
+        (yes, no, no),   // RANes
+        (yes, yes, no),  // RetroArch
+    ]);
+    assert_eq!(setups[8].systems, Some(vec!["nes"]));
+    assert!(!serde_json::to_string(&setups).unwrap().contains("SECRET"));
+    assert_eq!(before, files(pc.path()), "emulator files must not change");
+
+    // Never opened yet: installed, and nothing else known.
+    let fresh = read("PCSX2", &at("Emu/Pcsx2"), &Places::default());
+    assert_eq!((fresh.achievements, fresh.signed_in, fresh.hardcore), (None, None, None));
+
+    // Newer RetroArch versions keep the token elsewhere, so it can't tell.
+    put(&at("sd/Android/data/com.retroarch/files/retroarch.cfg"), "cheevos_username = \"SECRETNAME\"\n");
+    let android = retroarch_on_android(&at("sd"), "com.retroarch").unwrap();
+    assert_eq!((android.achievements, android.signed_in, android.hardcore), (no, None, yes));
+    assert_eq!(android.systems, None);
+    assert!(retroarch_on_android(&at("sd"), "com.retroarch.aarch64").is_none());
+}
+
+/// Every file under a folder with its content.
+fn files(root: &Path) -> Vec<(PathBuf, Vec<u8>)> {
+    let all = walkdir::WalkDir::new(root).sort_by_file_name().into_iter().flatten().filter(|e| e.file_type().is_file());
+    all.map(|e| (e.path().to_path_buf(), fs::read(e.path()).unwrap())).collect()
+}
+
+#[cfg(windows)]
+#[test]
+fn looking_for_emulators_on_this_computer() {
+    let pc = tempfile::tempdir().unwrap();
+    put(&pc.path().join("RetroArch/retroarch.exe"), "");
+    let found = companion_core::emulators::find(&[pc.path().join("RetroArch")], &[]);
+    assert_eq!(found[0].folder, pc.path().join("RetroArch"));
 }

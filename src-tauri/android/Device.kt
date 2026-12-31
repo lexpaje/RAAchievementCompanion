@@ -148,6 +148,21 @@ object Device {
       }
     }
 
+    /** Which of these apps are installed, as {package: version}. The manifest has to name them too. */
+    @JavascriptInterface
+    fun installed(packages: String): String {
+      val out = JSONObject()
+      val apps = activity?.packageManager ?: return "{}"
+      val names = JSONArray(packages)
+      for (i in 0 until names.length()) {
+        try {
+          out.put(names.getString(i), apps.getPackageInfo(names.getString(i), 0).versionName ?: "")
+        } catch (_: PackageManager.NameNotFoundException) {
+        }
+      }
+      return out.toString()
+    }
+
     /** The device's own storage and any cards, as [{name, path}]. */
     @JavascriptInterface
     fun drives(): String {

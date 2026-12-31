@@ -9,7 +9,7 @@ use companion_core::net::{Achievement, Achievements, Net};
 use companion_core::scan::{self, Rom};
 use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
-use companion_core::{maker, Job};
+use companion_core::{emulators, maker, Job};
 use anyhow::Context;
 use serde::Serialize;
 use std::collections::HashSet;
@@ -258,9 +258,10 @@ async fn game_achievements(app: State<'_, Arc<App>>, game_id: u32, earned: u32) 
 async fn save_settings(app: State<'_, Arc<App>>, settings: Settings) -> Reply<()> {
     work(&app, move |app| {
         app.change(|s| {
-            // The account only changes by connecting or disconnecting.
+            // The account and the emulators have their own commands.
             let account = s.account.take();
-            *s = Settings { account, ..settings };
+            let emulator_folders = std::mem::take(&mut s.emulator_folders);
+            *s = Settings { account, emulator_folders, ..settings };
         })
         .map(|_| ())
     })
@@ -354,6 +355,38 @@ async fn add_handheld(
         })
     })
     .await
+}
+
+/// The emulators on this computer and how they are set up. Their settings are only read.
+#[tauri::command]
+async fn find_emulators(app: State<'_, Arc<App>>) -> Reply<Vec<emulators::Setup>> {
+    work(&app, |app| {
+        let settings = app.data().settings;
+        Ok(emulators::find(&settings.emulator_folders, &settings.rom_folders))
+    })
+    .await
+}
+
+/// Remembers a folder with an emulator that the app didn't find by itself.
+#[tauri::command]
+async fn add_emulator(app: State<'_, Arc<App>>, folder: PathBuf) -> Reply<Vec<emulators::Setup>> {
+    work(&app, move |app| {
+        let until = Instant::now() + Duration::from_secs(20);
+        let (_, there) =
+            emulators::look_in(&folder, 3, &[], until).into_iter().next().context("There is no emulator the app knows in that folder")?;
+        let settings = app.change(|s| {
+            s.emulator_folders.retain(|f| *f != there);
+            s.emulator_folders.insert(0, there);
+        })?;
+        Ok(emulators::find(&settings.emulator_folders, &settings.rom_folders))
+    })
+    .await
+}
+
+/// RetroArch's settings on Android 9 and 10. Newer versions keep them private, which gives None.
+#[tauri::command]
+async fn android_retroarch(app: State<'_, Arc<App>>, storage: PathBuf, package: String) -> Reply<Option<emulators::Setup>> {
+    work(&app, move |_| Ok(emulators::retroarch_on_android(&storage, &package))).await
 }
 
 /// Where each handheld's card is, in the order they are saved.
@@ -522,6 +555,9 @@ pub fn run() {
             unreadable_cards,
             card_layout,
             add_handheld,
+            find_emulators,
+            add_emulator,
+            android_retroarch,
             connected,
             preview,
             send,

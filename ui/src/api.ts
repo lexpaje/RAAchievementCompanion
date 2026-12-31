@@ -81,6 +81,17 @@ export interface Settings {
   setup_done: boolean;
 }
 
+/** How an emulator is set up for achievements. null means that the app can't tell. */
+export interface EmulatorSetup {
+  name: string;
+  folder: string;
+  achievements: boolean | null;
+  signed_in: boolean | null;
+  hardcore: boolean | null;
+  /** RetroArch only: the systems it has a core for that earns achievements. */
+  systems: string[] | null;
+}
+
 export interface System {
   id: string;
   name: string;
@@ -175,6 +186,10 @@ export const api = {
   cardLayout: (path: string) => invoke<{ systems: number; preset: string } | null>("card_layout", { path }),
   addHandheld: (name: string, path: string, layout: Layout) =>
     invoke<Settings>("add_handheld", { name, path, layout }),
+  findEmulators: () => invoke<EmulatorSetup[]>("find_emulators"),
+  addEmulator: (folder: string) => invoke<EmulatorSetup[]>("add_emulator", { folder }),
+  androidRetroArch: (storage: string, name: string) =>
+    invoke<EmulatorSetup | null>("android_retroarch", { storage, package: name }),
   connected: () => invoke<(string | null)[]>("connected"),
   preview: (ids: string[], handheld: string, card: string) =>
     invoke<Plan>("preview", { ids, handheld, card }),
