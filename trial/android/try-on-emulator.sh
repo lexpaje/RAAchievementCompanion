@@ -8,8 +8,8 @@ mkdir -p "$out"
 shot() { sleep 3; adb exec-out screencap -p > "$out/$1.png"; }
 keys() { for k in "$@"; do adb shell input gamepad keyevent "$k"; sleep 0.4; done; }
 
-adb wait-for-device
-adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done'
+timeout 60 adb wait-for-device || { echo "The emulator did not start"; exit 1; }
+timeout 240 adb shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 1; done' || exit 1
 adb shell wm size "$3"; adb shell wm density "$4"
 adb shell settings put global overlay_display_devices 1280x960/240
 # A phone-shaped screen is turned on its side, as handhelds are.
