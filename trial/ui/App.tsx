@@ -19,6 +19,7 @@ export function App() {
   const [checks, setChecks] = useState<Check[]>([]);
   const [net, setNet] = useState("Checking");
   const [pressed, setPressed] = useState<Pressed[]>([]);
+  const [swapped, setSwapped] = useState(false);
   const [second, setSecond] = useState("");
   const [taps, setTaps] = useState(0);
   const [displays, setDisplays] = useState<Display[]>([]);
@@ -77,6 +78,12 @@ export function App() {
 
   useEffect(() => android?.tell(`Main screen is on: ${TABS[tab]}`), [tab]);
 
+  // The highlight must always be somewhere, or the D-pad has nothing to move.
+  useEffect(() => {
+    (document.querySelector<HTMLElement>("main button:not(:disabled)") ??
+      document.querySelector<HTMLElement>("nav .on"))?.focus();
+  }, [tab, path, access]);
+
   const open = async (to: string) => {
     setNote("");
     try {
@@ -130,7 +137,7 @@ export function App() {
     ...log.map((l) => `  ${l}`),
   ].join("\n");
 
-  const others = displays.filter((d) => d.id !== 0);
+  const others = displays.filter((d) => d.id !== 0 && d.on);
   const root = volumes.find((v) => v.path === path);
 
   return (
@@ -166,6 +173,17 @@ export function App() {
                   {p.screen === "second" && " (second screen)"}
                 </span>
               ))}
+            </div>
+            <div className="actions">
+              <button
+                onClick={() => {
+                  android?.swap(!swapped);
+                  setSwapped(!swapped);
+                  record(`A and B ${swapped ? "set back to normal" : "swapped"}`);
+                }}
+              >
+                {swapped ? "Use A to select" : "Use B to select instead of A"}
+              </button>
             </div>
           </>
         )}

@@ -15,7 +15,7 @@ export type Move = "up" | "down" | "left" | "right" | "ok" | "previous" | "next"
 type Bridge = {
   device(): string; displays(): string; volumes(): string;
   show(method: number, display: number): void; close(): void; tell(text: string): void;
-  hasFileAccess(): boolean; askFileAccess(): void; share(text: string): void;
+  hasFileAccess(): boolean; askFileAccess(): void; swap(on: boolean): void; share(text: string): void;
 };
 
 declare global {

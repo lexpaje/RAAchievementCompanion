@@ -1,10 +1,12 @@
 package io.github.lexpaje.raachievementcompanion.trial
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.app.ActivityOptions
 import android.app.Presentation
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.hardware.display.DisplayManager
 import android.net.Uri
 import android.os.Build
@@ -13,6 +15,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.os.storage.StorageManager
+import android.os.storage.StorageVolume
 import android.provider.Settings
 import android.util.DisplayMetrics
 import android.view.Display
@@ -34,6 +37,7 @@ object Trial {
   private var presentation: Presentation? = null
   private var secondActivity: SecondActivity? = null
   private var second: WebView? = null
+  @Volatile private var swapped = false
   private var message = "Waiting for the main screen"
 
   @SuppressLint("JavascriptInterface")
@@ -147,14 +151,18 @@ object Trial {
     KeyEvent.KEYCODE_DPAD_RIGHT to "right",
     KeyEvent.KEYCODE_DPAD_CENTER to "ok",
     KeyEvent.KEYCODE_ENTER to "ok",
-    KeyEvent.KEYCODE_BUTTON_A to "ok",
     KeyEvent.KEYCODE_BUTTON_L1 to "previous",
     KeyEvent.KEYCODE_BUTTON_R1 to "next",
   )
 
   /** Reports every button. The ones the app uses move the highlight instead of reaching the page. */
   fun key(event: KeyEvent, screen: String): Boolean {
-    val move = moves[event.keyCode]
+    val move = when (event.keyCode) {
+      // Some handhelds put A and B the other way round.
+      KeyEvent.KEYCODE_BUTTON_A -> if (swapped) null else "ok"
+      KeyEvent.KEYCODE_BUTTON_B -> if (swapped) "ok" else null
+      else -> moves[event.keyCode]
+    }
     if (event.action == KeyEvent.ACTION_DOWN) {
       if (event.repeatCount == 0) {
         pressed(
@@ -216,6 +224,13 @@ object Trial {
     "unknown"
   }
 
+  /** Android 11 is the first to tell apps where a drive is; older versions keep it private. */
+  private fun folder(v: StorageVolume): String =
+    if (Build.VERSION.SDK_INT >= 30) v.directory?.path ?: ""
+    else hidden("getPath", v).takeIf { it.startsWith("/") } ?: ""
+
+  private const val OLD_FILES = Manifest.permission.WRITE_EXTERNAL_STORAGE
+
   /** Called from the page on a background thread. */
   class Bridge {
     @JavascriptInterface
@@ -261,12 +276,21 @@ object Trial {
     }
 
     @JavascriptInterface
-    fun hasFileAccess(): Boolean = Environment.isExternalStorageManager()
+    fun hasFileAccess(): Boolean =
+      if (Build.VERSION.SDK_INT >= 30) Environment.isExternalStorageManager()
+      else activity?.checkSelfPermission(OLD_FILES) == PackageManager.PERMISSION_GRANTED
+
+    @JavascriptInterface
+    fun swap(on: Boolean) { swapped = on }
 
     @JavascriptInterface
     fun askFileAccess() {
       ui.post {
         val owner = activity ?: return@post
+        if (Build.VERSION.SDK_INT < 30) {
+          owner.requestPermissions(arrayOf(OLD_FILES)) { state("file access answered") }
+          return@post
+        }
         try {
           owner.startActivity(
             Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:${owner.packageName}")),
@@ -283,7 +307,7 @@ object Trial {
       val owner = activity ?: return "[]"
       for (v in owner.getSystemService(StorageManager::class.java).storageVolumes) {
         out.put(
-          JSONObject().put("name", v.getDescription(owner)).put("path", v.directory?.path ?: "")
+          JSONObject().put("name", v.getDescription(owner)).put("path", folder(v))
             .put("removable", v.isRemovable).put("state", v.state),
         )
       }

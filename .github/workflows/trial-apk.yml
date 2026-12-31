@@ -23,7 +23,7 @@ jobs:
         run: |
           rustup toolchain install stable --profile minimal
           rustup default stable
-          rustup target add aarch64-linux-android x86_64-linux-android
+          rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
       # The runner already has the Android SDK and this NDK.
       - run: echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
       - name: Build
@@ -32,14 +32,23 @@ jobs:
           npm ci
           npx tauri android init --ci --skip-targets-install
           android/setup.sh
-          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target x86_64
+          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target armv7 --target x86_64
           mkdir -p /tmp/apk
           find src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp -v {} /tmp/apk/ \;
       - uses: actions/upload-artifact@v4
         with: { name: unsigned-apk, path: /tmp/apk, if-no-files-found: error }
 
   emulator:
+    name: Android ${{ matrix.sdk }}
     needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        # 28 is Android 9 at 640x480, 30 is Android 11 square, 36 is Android 16 at 1080p.
+        include:
+          - { sdk: 28, size: 640x480, dpi: 240 }
+          - { sdk: 30, size: 720x720, dpi: 280 }
+          - { sdk: 36, size: 1080x1920, dpi: 400 }
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -51,7 +60,7 @@ jobs:
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
           sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
           bin="$ANDROID_HOME/cmdline-tools/latest/bin"
-          image="system-images;android-36;google_apis;x86_64"
+          image="system-images;android-${{ matrix.sdk }};google_apis;x86_64"
           yes | "$bin/sdkmanager" --licenses > /dev/null || true
           "$bin/sdkmanager" emulator platform-tools "$image" > /dev/null
           echo no | "$bin/avdmanager" create avd -n trial -k "$image" -d pixel_5
@@ -63,9 +72,9 @@ jobs:
           keytool -genkeypair -keystore /tmp/k.jks -storepass android -alias k -dname CN=emulator -keyalg RSA -validity 2
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           "$tools/apksigner" sign --ks /tmp/k.jks --ks-pass pass:android --out /tmp/trial.apk apk/*x86_64*.apk
-          timeout 900 trial/android/try-on-emulator.sh /tmp/trial.apk /tmp/seen
+          timeout 900 trial/android/try-on-emulator.sh /tmp/trial.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }}
       - if: always()
         run: cp /tmp/emulator.log /tmp/seen/ || true
       - if: always()
         uses: actions/upload-artifact@v4
-        with: { name: emulator, path: /tmp/seen }
+        with: { name: "emulator-${{ matrix.sdk }}", path: /tmp/seen }
