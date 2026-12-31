@@ -45,6 +45,30 @@ A ROM hack is a fan-made game built from an original. Open **Patches**, then **H
 
 You can send any of them to your handheld.
 
+## Supported emulators
+
+You play the games, and earn their achievements, in an emulator that supports RetroAchievements. RetroArch is the simplest start for most systems. PS2 and GameCube need their own emulator.
+
+| System | RetroArch core | Other choices on Windows | Other choices on Android |
+| --- | --- | --- | --- |
+| NES | FCEUmm | RANes | None listed |
+| SNES | Snes9x | RASnes9x | None listed |
+| Game Boy, Game Boy Color | Gambatte | RAVBA, SkyEmu | Linkboy, Pizza Boy C, SkyEmu |
+| Game Boy Advance | mGBA | RAVBA, SkyEmu | Linkboy, Pizza Boy A, SkyEmu |
+| Nintendo 64 | Mupen64Plus-Next | RAProject64, Luna's Project64 | None listed |
+| Nintendo DS | melonDS DS or DeSmuME | BizHawk | melonDS Android, WatermelonDS |
+| PlayStation | Beetle PSX HW | DuckStation | DuckStation |
+| PS2 | None listed | PCSX2 | ARMSX2 |
+| GameCube | None listed | Dolphin | Dolphin |
+
+Checked December 31, 2026 against RetroAchievements' [emulator list](https://docs.retroachievements.org/general/emulator-support-and-issues) and [downloads page](https://retroachievements.org/downloads), which may have changed since. "None listed" means RetroAchievements doesn't list one, not that none exists.
+
+- **Hardcore or casual:** hardcore mode turns off cheats, rewind and loading save states. Casual mode, also called softcore, allows them and still earns achievements.
+- **Keep your emulator updated:** unlocks from an outdated or unapproved emulator [count as casual](https://retroachievements.org/forums/topic/29231).
+- **Dolphin:** use version 2407-68 or newer, with "Enable Dual Core" off.
+- **PS2 on Android:** AetherSX2 is [not supported](https://docs.retroachievements.org/developer-docs/unsupported-emulators-and-cores).
+- **Linux handhelds:** most games run in the RetroArch that comes with the system, but we have not tested any.
+
 ## How it works
 
 1. **Scan:** the app reads your ROMs, including zip and 7z files, and never changes them.
