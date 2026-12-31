@@ -239,7 +239,7 @@ function SignedIn({ onBack }: { onBack: () => void }) {
       {problem && <p role="alert">{sentence(problem)}</p>}
       {mine && <Kv k="Points">{(mine.points + mine.softcore_points).toLocaleString()}</Kv>}
       {mine && <Kv k="Achievements">{mine.games.reduce((n, g) => n + g.earned, 0).toLocaleString()}</Kv>}
-      <p className="tip">Tassei only reads your account. It never earns achievements for you.</p>
+      <p className="tip">Tassei only reads your account.</p>
     </Page>
   );
 }

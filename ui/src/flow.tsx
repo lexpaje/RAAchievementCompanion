@@ -242,7 +242,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
     return page(
       <h1 className="s">{f.offer ? "Patching a new copy" : `Sending ${what}`}</h1>,
       <>
-        <Tree of={f} first={f.offer ? "Your original, not changed" : "Your game"} second="New copy, being made" />
+        <Tree of={f} first={f.offer ? "Original" : "Your game"} second="New copy" />
         <Steps />
       </>,
       <>
@@ -293,7 +293,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
     if (f.trouble === "out")
       return page(
         <Alarm title="The card came out">
-          {what} {single ? "is" : "are"} not on the card yet. {f.offer && f.step === 3 ? "The new copy is safe on this computer." : "Nothing else was changed."}
+          {what} {single ? "is" : "are"} not on the card yet. {f.offer && f.step === 3 ? "The new copy is on this computer." : "Nothing else was changed."}
         </Alarm>,
         <>
           <Steps />
@@ -306,14 +306,14 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
         <Alarm title={`${name} is full`}>There isn't enough free space on the card. Nothing was sent.</Alarm>,
         <>
           <Steps />
-          <p className="tip">Make room on the card, or choose another handheld.{f.offer && " The new copy is safe on this computer."}</p>
+          <p className="tip">Make room on the card, or choose another handheld.{f.offer && " The new copy is on this computer."}</p>
         </>,
         again,
       );
     if (f.trouble === "net")
       return page(
         <Alarm title="The patch didn't download">
-          {sentence(f.problem)} No copy was made, and your original is fine.
+          {sentence(f.problem)} No copy was made.
         </Alarm>,
         <Steps />,
         again,
@@ -325,7 +325,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
           {needs ? `It was made for ${needs}, which isn't in your folder. ` : `${sentence(f.problem)} `}
           {f.game && `Your ${f.game.title}${f.game.tags && ` ${f.game.tags}`} can't be used. `}Nothing was changed.
         </Alarm>,
-        <Tree of={f} first="Your original, not changed" second="" />,
+        <Tree of={f} first="Original" second="" />,
         <>
           <Go look="ink" onClick={flow.close}>
             Back to the game
@@ -352,7 +352,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
     <>
       <Tree
         of={f}
-        first={f.offer ? "Your original, not changed" : folder ? `In ${folder} on ${name}` : `On ${name}`}
+        first={f.offer ? "Original" : folder ? `In ${folder} on ${name}` : `On ${name}`}
         second={sends ? `On ${name}${folder ? `, in ${folder}` : ""}` : device ? "Saved beside your original" : "In your folder of patched copies"}
       />
       {!single && f.report && (

@@ -52,7 +52,7 @@ adb shell am start -W -n $app/.MainActivity
 sleep 12
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$out/ui.xml"
 tap "Got it" || tap "GOT IT"
-see "Old games" 20; shot 1-intro
+see "What RetroAchievements is" 20; shot 1-intro
 keys BUTTON_A BUTTON_A
 see "Let Tassei see"; shot 2-permission
 keys BUTTON_A; shot 3-android-asks
@@ -64,9 +64,9 @@ else
 fi
 adb shell am start -W -n $app/.MainActivity
 see "system"; see "found"; shot 4-folders
-keys BUTTON_A; see "A patch makes a new copy"; shot 5-new-copy
+keys BUTTON_A; see "How patching works"; shot 5-new-copy
 keys BUTTON_A; see "Connect your account"; shot 6-account
-keys BUTTON_X; see "Sign in where you play"; shot 7-emulator
+keys BUTTON_X; see "Sign in to your emulator"; shot 7-emulator
 keys BUTTON_A; sleep 3; shot 8-after-introduction
 # Depending on how fast the games were read, one more page is open.
 keys BUTTON_A

@@ -291,7 +291,7 @@ export const KindsPage = ({ onBack }: { onBack: () => void }) => (
         <Sq k="can" kind={k} />
         <span>
           <b>{kinds[k]}</b>
-          {kindSays(k)}
+          {kindSays[k]}
         </span>
       </div>
     ))}

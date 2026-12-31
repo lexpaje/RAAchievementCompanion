@@ -245,7 +245,7 @@ function Band(props: { progress: Progress | null; problem: string | null; onDism
   if (f && !f.shown)
     return bar(
       f.is === "busy" ? `${f.offer ? "Patching" : "Sending"} ${f.offer || f.ids.length === 1 ? f.title : count(f.ids.length, "game")}`
-        : `${f.title}: ${f.is === "done" ? "ready" : "needs a look"}`,
+        : `${f.title}: ${f.is === "done" ? "ready" : "needs attention"}`,
       f.is === "busy" ? f.part : null,
       <button className="lk" onClick={() => flow.show(true)}>
         Show

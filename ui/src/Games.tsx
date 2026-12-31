@@ -194,15 +194,12 @@ export function Games({ band }: { band: ReactNode }) {
             {app.scanning ? (
               <>
                 <h1>Reading your games</h1>
-                <p>The first time can take a few minutes. Your files are only read, never changed.</p>
+                <p>The first time can take a few minutes.</p>
               </>
             ) : (
               <>
                 <h1>No games yet</h1>
-                <p>
-                  Choose the folder where you keep your own games. Tassei only reads them. It never changes, moves or deletes
-                  them.
-                </p>
+                <p>Choose the folder where you keep your own games.</p>
                 <Go look="lt" onClick={app.chooseFolder}>
                   Choose folder
                 </Go>
@@ -299,7 +296,7 @@ export function Games({ band }: { band: ReactNode }) {
             ))}
           </div>
         )}
-        {kind && !searching && <p className="say">{kindSays(kind)}</p>}
+        {kind && !searching && <p className="say">{kindSays[kind]}</p>}
         {band}
         {at ? (
           <List
@@ -581,8 +578,8 @@ function GameRow({ game: g, info, kid, tick }: { game: Game; info: Info; kid: bo
 function Legend() {
   const says: [Exclude<Filter, "all">, string][] = [
     ["can", "The symbol shows the kind: hack, improvement, translation or subset."],
-    ["did", "A new copy Tassei made. It sits right under your original."],
-    ["no", "The game plays as it is."],
+    ["did", "A copy Tassei made. It is listed under the original."],
+    ["no", "There is no patch for this game."],
     ["unk", "Tassei couldn't look yet, or doesn't recognise the file."],
   ];
   return (

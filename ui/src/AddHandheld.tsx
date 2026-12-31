@@ -22,7 +22,7 @@ export function AddHandheld({ onBack }: { onBack: () => void }) {
       top={
         <>
           <h1>What does your handheld run?</h1>
-          <p>Then Tassei knows where its games go.</p>
+          <p>This decides which folders games are copied to.</p>
         </>
       }
       foot={

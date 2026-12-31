@@ -374,7 +374,7 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
 
   const start = await context(true);
   await start.shot("31-intro");
-  await start.see("Old games, new goals");
+  await start.see("What RetroAchievements is");
   await start.pad("a", "a");
   await start.see("Let Tassei see your games");
   await start.shot("32-permission");
@@ -384,13 +384,13 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await start.see("SD card, ROMs");
   await start.pad("a");
   await start.page.waitForTimeout(500);
-  await start.see("A patch makes a new copy");
+  await start.see("How patching works");
   await start.shot("34-copy");
   await start.pad("a");
   await start.see("Connect your account");
   await start.shot("35-account");
   await start.pad("x");
-  await start.see("Sign in where you play");
+  await start.see("Sign in to your emulator");
   await start.shot("36-emulator");
   await start.page.close();
 }

@@ -7,7 +7,7 @@ import { EmulatorsFor, PlayRow } from "./Emulators";
 import { FlowPage, sentence } from "./flow";
 import type { Panel } from "./Games";
 import { Badge, Bar, Console, Cup, Go, Head, Held, I, Icon, Kv, Line, Opt, Page, Recommended, Sq } from "./kit";
-import { cure, kinds, kindShort, region, scoreOf, systemName, type Score } from "./model";
+import { cure, kinds, region, scoreOf, systemName, type Score } from "./model";
 
 /** Versions of one kind shown before the rest is only counted. Some games have hundreds of hacks. */
 const SOME = 12;
@@ -112,7 +112,7 @@ export function ScoreBlock({ score: s, all }: { score: Score; all: Achievement[]
   );
 }
 
-function Note({ k, title, children }: { k: "no" | "unk"; title: string; children: ReactNode }) {
+function Note({ k, title, children }: { k: "no" | "unk"; title: string; children?: ReactNode }) {
   return (
     <div className="note mk3">
       <Sq k={k} />
@@ -129,10 +129,6 @@ const gives = (g: Game, o: Offer) =>
     ? count(o.achievements, "new achievement")
     : o.kind === "subset"
       ? count(o.achievements, "extra achievement")
-      : o.kind === "improvement"
-        ? g.status !== "other_version" && o.game_id === g.game_id
-          ? "Nicer to play, same achievements."
-          : `Nicer to play, ${count(o.achievements, "achievement")}`
       : g.status === "other_version"
         ? count(o.achievements, "achievement")
         : `${o.game_id === g.game_id && o.achievements === g.achievements ? "Same " : ""}${count(o.achievements, "achievement")}`;
@@ -244,11 +240,11 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
       ) : g.status === "not_checked" ? (
         <div className="note">
           <b>{state.has_key ? "Not checked yet" : "Not connected yet"}</b>
-          {state.has_key ? "Tassei checks as soon as it can." : "Connect RetroAchievements to see what this game has to offer."}
+          {state.has_key ? "Tassei checks as soon as it can." : "Connect RetroAchievements to see its achievements and patches."}
         </div>
       ) : g.status === "not_recognised" ? (
         <div className="note">
-          <b>Not recognised</b>This file isn't in any list Tassei knows. You can still play it.
+          <b>Not recognised</b>This file isn't in any list Tassei knows.
         </div>
       ) : g.status === "other_version" ? (
         heals ? (
@@ -256,7 +252,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
             <b className="n">{heals.achievements}</b>
             <span>
               achievements to earn
-              <small>Your copy can't earn them. The {kinds[heals.kind].toLowerCase()} can.</small>
+              <small>Your file can't earn these without the {kinds[heals.kind].toLowerCase()}.</small>
             </span>
           </div>
         ) : (
@@ -266,7 +262,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
         )
       ) : (
         <div className="note">
-          <b>No achievements</b>RetroAchievements has none for this game. You can still play it.
+          <b>No achievements</b>RetroAchievements has none for this game.
         </div>
       )}
     </>
@@ -283,7 +279,6 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
             <span>
               <small>Copy made from</small>
               <b>{original.title}</b>
-              <small>Your original, not changed</small>
             </span>
             <I n="next" />
           </button>
@@ -309,9 +304,6 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
         <h2>
           Choose a version <span>{count(offers.length, "patch", "patches")}</span>
         </h2>
-        {state.games.every((x) => !x.made_from) && (
-          <p className="tip">A patch turns a copy of your game into something new: a nicer version, a hack, a translation or extra goals.</p>
-        )}
         {sends ? (
           <Opt
             on={!pick}
@@ -367,8 +359,8 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
             <Sq k="can" />
           </Icon>
           <span>
-            <b>{kindShort[pick.kind]}</b>
-            <small>New copy, your original stays as it is.</small>
+            <b>{pick.name}</b>
+            <small>Saved as a new copy</small>
           </span>
         </div>
         {where}
@@ -392,9 +384,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
             Tassei checks as soon as you're back online.
           </Note>
         ) : (
-          <Note k="no" title="No patch for this game">
-            {score ? "It already earns achievements as it is." : "It plays as it is."}
-          </Note>
+          <Note k="no" title="No patch for this game" />
         )}
         <Next all={score ? all : []} n={look.wide ? 8 : 4} finished={!!score?.done} />
         <FileFacts game={g} />
