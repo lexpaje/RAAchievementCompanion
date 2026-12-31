@@ -237,6 +237,7 @@ export function Page(props: {
   useLayoutEffect(() => setHints(JSON.parse(said)), [said]);
   const body = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
+  const [past, setPast] = useState(false);
   /** Nothing here can be chosen, so the text itself takes the focus and the D-pad scrolls it. */
   const [bare, setBare] = useState(false);
   useEffect(() => {
@@ -244,6 +245,7 @@ export function Page(props: {
     if (!e) return;
     const look = () => {
       setMore(e.scrollHeight - e.scrollTop - e.clientHeight > 4);
+      setPast(e.scrollTop > 4);
       setBare(![...e.parentElement!.querySelectorAll("button, input, select, summary")].some((b) => !b.matches(".hints *, .bk")));
     };
     look();
@@ -265,7 +267,7 @@ export function Page(props: {
         )}
         {props.top}
       </div>
-      <div className={more ? "pb more" : "pb"} ref={body} tabIndex={-1} data-reach={bare ? "" : undefined}>
+      <div className={`pb${more ? " more" : ""}${past ? " past" : ""}`} ref={body} tabIndex={-1} data-reach={bare ? "" : undefined}>
         {props.children}
       </div>
       {props.foot && <div className="pc">{props.foot}</div>}
