@@ -1,5 +1,5 @@
 [package]
-name = "raachievementcompanion"
+name = "tassei"
 version.workspace = true
 edition.workspace = true
 publish = false

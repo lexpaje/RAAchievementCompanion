@@ -1,4 +1,4 @@
-package io.github.lexpaje.raachievementcompanion
+package io.github.lexpaje.tassei
 
 import android.os.Bundle
 import android.view.KeyEvent

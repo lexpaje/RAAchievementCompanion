@@ -3,7 +3,7 @@
 # Usage: try-on-android.sh <apk> <folder for pictures and logs> <size> <dpi>
 set -uo pipefail
 apk=$1 out=$2
-app=io.github.lexpaje.raachievementcompanion
+app=io.github.lexpaje.tassei
 mkdir -p "$out"
 failed=0
 shot() { sleep 2; adb exec-out screencap -p > "$out/$1.png"; }

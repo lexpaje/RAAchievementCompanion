@@ -137,7 +137,7 @@ impl Default for Net {
 impl Net {
     pub fn new() -> Self {
         let config = ureq::Agent::config_builder()
-            .user_agent(concat!("RAAchievementCompanion/", env!("CARGO_PKG_VERSION")))
+            .user_agent(concat!("Tassei/", env!("CARGO_PKG_VERSION")))
             .timeout_connect(Some(Duration::from_secs(20)))
             .timeout_global(Some(Duration::from_secs(300)))
             .http_status_as_error(false)

@@ -12,7 +12,7 @@ mod store {
     fn entry() -> Result<&'static keyring::Entry> {
         static ENTRY: OnceLock<Option<keyring::Entry>> = OnceLock::new();
         ENTRY
-            .get_or_init(|| keyring::Entry::new("RAAchievementCompanion", "web-api-key").ok())
+            .get_or_init(|| keyring::Entry::new("Tassei", "web-api-key").ok())
             .as_ref()
             .context("Windows' credential storage isn't available")
     }

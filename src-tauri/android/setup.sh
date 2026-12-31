@@ -3,7 +3,7 @@
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 app="$here/../gen/android/app"
-cp "$here"/*.kt "$app/src/main/java/io/github/lexpaje/raachievementcompanion/"
+cp "$here"/*.kt "$app/src/main/java/io/github/lexpaje/tassei/"
 cp "$here/device.pro" "$app/"
 rm -rf "$app"/src/main/res/mipmap-* "$app"/src/main/res/drawable*/ic_launcher*
 cp -r "$here"/res/* "$app/src/main/res/"

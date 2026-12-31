@@ -846,9 +846,14 @@ dialog .choice {
 .two.even {
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr);
 }
-.logo {
-  width: 468px;
-  max-width: 100%;
+.brand {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  font: 24px/1 var(--title);
+}
+.brand img {
+  width: 96px;
 }
 /* In the send window there is less room. */
 dialog .two {

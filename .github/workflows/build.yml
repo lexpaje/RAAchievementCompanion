@@ -35,13 +35,13 @@ jobs:
           $ErrorActionPreference = "Stop"
           $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe
           Start-Process $setup /S -Wait
-          $folder = "$env:LOCALAPPDATA\RAAchievementCompanion"
+          $folder = "$env:LOCALAPPDATA\Tassei"
           $exe = Get-ChildItem $folder -Filter *.exe | Where-Object Name -ne "uninstall.exe"
           $app = Start-Process $exe.FullName -PassThru
           Start-Sleep 15
           $app.Refresh()
           if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
-          if ($app.MainWindowTitle -ne "RAAchievementCompanion") { throw "No window opened" }
+          if ($app.MainWindowTitle -ne "Tassei") { throw "No window opened" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
@@ -56,16 +56,16 @@ jobs:
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory portable/RAAchievementCompanion, tried | Out-Null
-          Copy-Item target/release/raachievementcompanion.exe portable/RAAchievementCompanion/RAAchievementCompanion.exe
+          New-Item -ItemType Directory portable/Tassei, tried | Out-Null
+          Copy-Item target/release/tassei.exe portable/Tassei/Tassei.exe
           $version = (Get-ChildItem target/release/bundle/nsis/*-setup.exe).Name.Split("_")[1]
-          Compress-Archive portable/RAAchievementCompanion "RAAchievementCompanion_${version}_windows.zip"
-          Expand-Archive "RAAchievementCompanion_${version}_windows.zip" tried
-          $app = Start-Process "$PWD/tried/RAAchievementCompanion/RAAchievementCompanion.exe" -PassThru
+          Compress-Archive portable/Tassei "Tassei_${version}_windows.zip"
+          Expand-Archive "Tassei_${version}_windows.zip" tried
+          $app = Start-Process "$PWD/tried/Tassei/Tassei.exe" -PassThru
           Start-Sleep 15
           $app.Refresh()
           if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
-          if ($app.MainWindowTitle -ne "RAAchievementCompanion") { throw "No window opened" }
+          if ($app.MainWindowTitle -ne "Tassei") { throw "No window opened" }
           Stop-Process $app
       - uses: actions/upload-artifact@v7
         with:
@@ -110,7 +110,7 @@ jobs:
       # Signed with a key made for this run only, so a newer build needs the older one uninstalled first.
       - name: Sign them
         run: |
-          keytool -genkeypair -keystore /tmp/key.jks -storepass android -alias key -dname CN=RAAchievementCompanion -keyalg RSA -validity 10000
+          keytool -genkeypair -keystore /tmp/key.jks -storepass android -alias key -dname CN=Tassei -keyalg RSA -validity 10000
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           version=$(cargo pkgid -p companion-core | sed 's/.*[#@]//')
           mkdir -p apk emulator
@@ -118,7 +118,7 @@ jobs:
             built=$(find src-tauri/gen/android/app/build/outputs/apk -path "*/$abi/*" -name '*.apk')
             name=$([ $abi = arm ] && echo 32-bit || echo $abi)
             to=$([ $abi = x86_64 ] && echo emulator || echo apk)
-            "$tools/apksigner" sign --ks /tmp/key.jks --ks-pass pass:android --out "$to/RAAchievementCompanion_${version}_$name.apk" "$built"
+            "$tools/apksigner" sign --ks /tmp/key.jks --ks-pass pass:android --out "$to/Tassei_${version}_$name.apk" "$built"
           done
           rm -f apk/*.idsig emulator/*.idsig
           ls -l apk emulator

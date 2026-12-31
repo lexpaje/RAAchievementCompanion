@@ -9,7 +9,10 @@ export function About({ onBack }: { onBack: () => void }) {
   }, []);
   return (
     <div className="two even">
-      <img src="/logo.svg" alt="RAAchievementCompanion" className="logo" />
+      <div className="brand">
+        <img src="/logo.svg" alt="" />
+        <b>Tassei</b>
+      </div>
       <div className="stack">
         <h1>About</h1>
         <p>Not affiliated with or endorsed by RetroAchievements.</p>

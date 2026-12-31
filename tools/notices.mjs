@@ -67,7 +67,7 @@ const texts = new Map();
 for (const p of parts) for (const t of p.texts) texts.set(t, [...(texts.get(t) ?? []), p.name]);
 const line = "-".repeat(72);
 const out = [
-  "RAAchievementCompanion contains the open source software below.",
+  "Tassei contains the open source software below.",
   "The licence texts follow the list. Source code is at the address beside each name.",
   "",
   ...parts.map((p) => `${p.name}  [${p.licence}]  ${p.source}`),
