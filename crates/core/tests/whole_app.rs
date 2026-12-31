@@ -3,7 +3,7 @@
 use companion_core::card::{self, Item, State};
 use companion_core::hash::{crc32, md5_hex, ra_hash};
 use companion_core::layouts::Layout;
-use companion_core::library::{Lists, PatchKind, Status};
+use companion_core::library::{Lists, PatchKind, PatchOption, Status};
 use companion_core::net::Net;
 use companion_core::scan::{drop_ignored, scan, Rom};
 use companion_core::store::Store;
@@ -322,7 +322,7 @@ fn scan_patch_and_copy() {
     };
     let hack = &lists.search_hacks("remix quest", None)[0];
     let (o, hack) = make("nes", hack.game_id, "Test Quest - Remix");
-    let hack = hack.unwrap();
+    let (hack, remix) = (hack.unwrap(), o.clone());
     assert_eq!((o.kind, hack.patch.as_str()), (PatchKind::Hack, "Test Quest - Remix"));
     assert_eq!(hack.path, out.join("nes").join("Test Quest - Remix.nes"));
     assert!(fs::read(&hack.path).unwrap().starts_with(b"NES\x1a"));
@@ -338,6 +338,23 @@ fn scan_patch_and_copy() {
     let source = roms.iter().find(|r| r.stem() == kart.made_from).unwrap();
     assert_eq!(beside.path, source.path.with_file_name("Time Trials.z64"));
     fs::remove_file(&beside.path).unwrap();
+    // The original is in a zip, and the user has another file with the new name: both stay as they are.
+    let zipped = roms.iter().find(|r| r.stem() == hack.made_from).unwrap();
+    assert!(zipped.path.ends_with("Test Quest (USA).zip"));
+    let (zip, taken) = (fs::read(&zipped.path).unwrap(), zipped.path.with_file_name("Test Quest - Remix.nes"));
+    fs::write(&taken, b"mine").unwrap();
+    let make_beside = |o: &PatchOption| maker::make(o, &roms, &lists, None, &w.net, &w.store, &job(&NO)).unwrap();
+    let copy = make_beside(&remix);
+    assert_eq!(copy.path, taken.with_file_name("Test Quest - Remix (2).nes"));
+    assert_eq!(ra_hash(7, &fs::read(&copy.path).unwrap()).unwrap(), remix.md5);
+    // A patch listed under the original's own name still gives a copy with its own name.
+    let same = make_beside(&PatchOption { name: "Test Quest (USA).nes".into(), ..remix });
+    assert_eq!(same.path, taken.with_file_name("Test Quest (USA) (Patched).nes"));
+    assert_eq!(fs::read(&taken).unwrap(), b"mine");
+    assert_eq!(fs::read(&zipped.path).unwrap(), zip);
+    for made in [&taken, &copy.path, &same.path] {
+        fs::remove_file(made).unwrap();
+    }
     let absent = make("n64", 4, "Needs Absent").1.unwrap_err().to_string();
     assert!(absent.contains("Absent Game (USA)"), "{absent}");
     let bad = make("n64", 4, "Bad Result").1.unwrap_err().to_string();

@@ -121,6 +121,12 @@ jobs:
             "$tools/apksigner" sign --ks /tmp/key.jks --ks-pass pass:android --out "$to/Tassei_${version}_$name.apk" "$built"
           done
           rm -f apk/*.idsig emulator/*.idsig
+          # The tests of the shared code, such as patching, to run on Android itself.
+          clang="$NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CC_x86_64_linux_android="$clang/x86_64-linux-android28-clang" AR_x86_64_linux_android="$clang/llvm-ar"
+          export CARGO_TARGET_X86_64_LINUX_ANDROID_LINKER="$CC_x86_64_linux_android"
+          cargo test -p companion-core --locked --test whole_app --no-run --target x86_64-linux-android --message-format=json \
+            | jq -r 'select(.executable != null).executable' | xargs -I{} cp {} emulator/shared-tests
           ls -l apk emulator
       - uses: actions/upload-artifact@v7
         with:

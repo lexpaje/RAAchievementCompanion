@@ -35,6 +35,11 @@ for _ in 1 2 3; do adb shell wm size "$3"; adb shell wm density "$4"; sleep 5; d
 adb shell wm size | tee /dev/stderr | grep -q "Override size: $3" || { echo "The screen size wasn't set"; exit 1; }
 adb shell settings put system accelerometer_rotation 0
 adb install "$apk" || exit 1
+# Patching, copying and the rest of the shared code, on Android's own file system.
+# The skipped test compares two source files, which are not on the device.
+adb push "$(dirname "$apk")/shared-tests" /data/local/tmp/ > /dev/null
+adb shell 'cd /data/local/tmp && chmod 755 shared-tests && TMPDIR=/data/local/tmp ./shared-tests --skip every_emulator_link; echo "exit $?"' | tee "$out/shared-tests.txt"
+grep -q "^exit 0" "$out/shared-tests.txt" && echo "ok: shared tests" || { echo "MISSING: shared tests"; failed=1; }
 # Made-up games: the right shape, but only noise inside.
 adb shell 'mkdir -p /sdcard/ROMs/nes /sdcard/ROMs/gba
   (printf "NES\032\002\001\000\000\000\000\000\000\000\000\000\000"; head -c 40960 /dev/urandom) > "/sdcard/ROMs/nes/Amber Trail (USA).nes"

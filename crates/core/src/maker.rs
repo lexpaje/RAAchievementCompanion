@@ -128,7 +128,11 @@ pub fn make(
             Variant::N64BigEndian => "z64".to_string(),
             _ => ext_of(&rom.file_name()),
         };
-        let name = output_name(option, &patches[p].name, &ext, system.exts);
+        let mut name = output_name(option, &patches[p].name, &ext, system.exts);
+        // The copy never shares the original's name, not even when that one is zipped.
+        if rom::stem_of(&name).eq_ignore_ascii_case(&rom.stem()) {
+            name = format!("{} (Patched).{ext}", rom::stem_of(&name));
+        }
         let folder = match output {
             Some(output) => output.join(system.id),
             None => rom.path.parent().context("The original has no folder")?.to_path_buf(),
