@@ -1,5 +1,7 @@
 name: Build
 
+# Each run offers two downloads: tassei-portable.exe and the arm64 APK. Pictures of the tests are
+# kept only when a test fails, or when the commit message has [pictures] in it.
 on:
   push:
     branches: ["main", "feature/**", "claude/**"]
@@ -14,7 +16,7 @@ concurrency:
 
 jobs:
   windows:
-    name: Windows installer
+    name: Windows app
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -27,60 +29,33 @@ jobs:
       - run: npm ci
       - name: Test the shared code
         run: cargo test -p companion-core --locked
-      - name: Build the installer
-        run: npm run tauri build
-      - name: Install, open and uninstall it
+      - name: Build the app
+        run: npm run tauri build -- --no-bundle
+      - name: Open it
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $setup = Get-ChildItem target/release/bundle/nsis/*-setup.exe
-          Start-Process $setup /S -Wait
-          $folder = "$env:LOCALAPPDATA\Tassei"
-          $exe = Get-ChildItem $folder -Filter *.exe | Where-Object Name -ne "uninstall.exe"
-          $app = Start-Process $exe.FullName -PassThru
+          Copy-Item target/release/tassei.exe tassei-portable.exe
+          $app = Start-Process "$PWD/tassei-portable.exe" -PassThru
           Start-Sleep 15
           $app.Refresh()
-          if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
-          if ($app.MainWindowTitle -ne "Tassei") { throw "No window opened" }
           Add-Type -AssemblyName System.Windows.Forms, System.Drawing
           $area = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
           $picture = New-Object System.Drawing.Bitmap $area.Width, $area.Height
           [System.Drawing.Graphics]::FromImage($picture).CopyFromScreen(0, 0, 0, 0, $picture.Size)
           $picture.Save("$PWD\window.png")
-          Stop-Process $app
-          $app.WaitForExit()
-          Start-Process "$folder\uninstall.exe" /S -Wait
-          Start-Sleep 5
-          if (Test-Path $exe.FullName) { throw "The app is still there after uninstalling" }
-      - name: Pack the version that needs no installing, and open it
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = "Stop"
-          New-Item -ItemType Directory portable/Tassei, tried | Out-Null
-          Copy-Item target/release/tassei.exe portable/Tassei/Tassei.exe
-          $version = (Get-ChildItem target/release/bundle/nsis/*-setup.exe).Name.Split("_")[1]
-          Compress-Archive portable/Tassei "Tassei_${version}_windows.zip"
-          Expand-Archive "Tassei_${version}_windows.zip" tried
-          $app = Start-Process "$PWD/tried/Tassei/Tassei.exe" -PassThru
-          Start-Sleep 15
-          $app.Refresh()
           if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
           if ($app.MainWindowTitle -ne "Tassei") { throw "No window opened" }
           Stop-Process $app
-      - uses: actions/upload-artifact@v7
+      - if: failure() || contains(github.event.head_commit.message, '[pictures]')
+        uses: actions/upload-artifact@v7
         with:
           name: windows-window
           path: window.png
       - uses: actions/upload-artifact@v7
         with:
-          name: windows-installer
-          path: target/release/bundle/nsis/*-setup.exe
-          if-no-files-found: error
-      # GitHub zips this itself, so give it the folder.
-      - uses: actions/upload-artifact@v7
-        with:
-          name: windows-no-install
-          path: portable
+          path: tassei-portable.exe
+          archive: false
           if-no-files-found: error
 
   android:
@@ -97,7 +72,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - run: rustup target add aarch64-linux-android armv7-linux-androideabi x86_64-linux-android
+      - run: rustup target add aarch64-linux-android x86_64-linux-android
       - uses: Swatinem/rust-cache@v2
       # The runner already has the Android SDK and this NDK.
       - run: echo "NDK_HOME=$ANDROID_HOME/ndk/29.0.14206865" >> "$GITHUB_ENV"
@@ -106,7 +81,7 @@ jobs:
         run: |
           npx tauri android init --ci --skip-targets-install
           src-tauri/android/setup.sh
-          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target armv7 --target x86_64
+          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target x86_64
       # Signed with a key made for this run only, so a newer build needs the older one uninstalled first.
       - name: Sign them
         run: |
@@ -114,11 +89,10 @@ jobs:
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           version=$(cargo pkgid -p companion-core | sed 's/.*[#@]//')
           mkdir -p apk emulator
-          for abi in arm64 arm x86_64; do
+          for abi in arm64 x86_64; do
             built=$(find src-tauri/gen/android/app/build/outputs/apk -path "*/$abi/*" -name '*.apk')
-            name=$([ $abi = arm ] && echo 32-bit || echo $abi)
             to=$([ $abi = x86_64 ] && echo emulator || echo apk)
-            "$tools/apksigner" sign --ks /tmp/key.jks --ks-pass pass:android --out "$to/Tassei_${version}_$name.apk" "$built"
+            "$tools/apksigner" sign --ks /tmp/key.jks --ks-pass pass:android --out "$to/Tassei_${version}_$abi.apk" "$built"
           done
           rm -f apk/*.idsig emulator/*.idsig
           # The tests of the shared code, such as patching, to run on Android itself.
@@ -130,14 +104,14 @@ jobs:
           ls -l apk emulator
       - uses: actions/upload-artifact@v7
         with:
-          name: android-apk
-          path: apk
+          path: apk/*.apk
+          archive: false
           if-no-files-found: error
-      - uses: actions/upload-artifact@v7
+      # Only for the job below, so it goes there through the cache instead of the downloads.
+      - uses: actions/cache/save@v5
         with:
-          name: emulator-apk
           path: emulator
-          if-no-files-found: error
+          key: emulator-${{ github.run_id }}-${{ github.run_attempt }}
 
   handheld:
     name: Try it on Android ${{ matrix.sdk }}, ${{ matrix.size }}
@@ -153,10 +127,12 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/download-artifact@v4
+      - uses: actions/cache/restore@v5
         with:
-          name: emulator-apk
-          path: apk
+          path: emulator
+          key: emulator-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: emulator-${{ github.run_id }}-
+          fail-on-cache-miss: true
       - name: Start a simulated handheld
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -170,8 +146,8 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd handheld -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
       - name: Use the app with its buttons
-        run: timeout 600 tools/try-on-android.sh apk/*.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }}
-      - if: always()
+        run: timeout 600 tools/try-on-android.sh emulator/*.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }}
+      - if: failure() || contains(github.event.head_commit.message, '[pictures]')
         uses: actions/upload-artifact@v7
         with:
           name: handheld-${{ matrix.sdk }}
