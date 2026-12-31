@@ -8,13 +8,13 @@ Find the achievements in the games you already own, try ROM hacks, and put them 
 
 Unofficial: not affiliated with or endorsed by [RetroAchievements](https://retroachievements.org).
 
-**Use only games you own.** You supply your own ROMs. The app downloads patches only. It never provides games or helps find them.
+**Use only games you own.** You supply your own ROMs. The app downloads patches, game lists and icons. It never provides games or helps find them.
 
 ## How to use it
 
-**1. Choose your ROM folder.** To see achievements and patches, also paste your RetroAchievements web API key. The app links to the page that shows it.
+**1. Choose your ROM folder.** To see achievements and patches, also enter your RetroAchievements username and web API key. The app links to the page that shows the key.
 
-<img src="docs/images/setup.png" width="480" alt="The first screen, with a button to choose a ROM folder and a box for the web API key">
+<img src="docs/images/setup.png" width="480" alt="The first screen, with a button to choose a ROM folder and boxes for the RetroAchievements username and web API key">
 
 **2. Pick a game and a version.** Choose your own file, or a patched version such as a translation or bonus set.
 
@@ -81,7 +81,7 @@ The installer appears in `target/release/bundle/nsis`.
 
 ## Credits
 
-- [RetroAchievements](https://retroachievements.org): achievement data
+- [RetroAchievements](https://retroachievements.org): achievement data and icons
 - [RAPatches](https://github.com/RetroAchievements/RAPatches) and the authors of each patch
 - [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT): game identification
 - [libretro-database](https://github.com/libretro/libretro-database) (CC BY-SA 4.0): game names
