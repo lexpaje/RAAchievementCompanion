@@ -1,8 +1,8 @@
-# RAAchievementCompanion
+# Tassei
 
-Find the achievements in the games you already own, try ROM hacks, and put them on your handheld.
+Find the achievements in the games you already own, try ROM hacks, and put them on your handheld. For Windows and Android.
 
-> **In development (0.1).** There is no download yet, and the app has not been tested with real games, a real account or a real SD card.
+> **In development (0.1).** There is no public download yet, and the app has not been tested with real games, a real account or a real SD card.
 
 ![My achievements, with each game's earned achievements and a castle whose windows light up](docs/images/achievements.png)
 
@@ -52,6 +52,10 @@ A ROM hack is a fan-made version of an old game. **Discover** lists hacks that h
 
 You can send any of them to your handheld.
 
+### On an Android handheld
+
+The app also runs on the handheld itself. It finds the ROM folder there, and **Patch and save** puts the patched copy beside your original. No card reader is needed.
+
 ## Supported emulators
 
 You play the games, and earn their achievements, in an emulator that supports RetroAchievements. RetroArch is the simplest start for most systems. PS2 and GameCube need their own emulator.
@@ -80,18 +84,18 @@ Checked December 31, 2026 against RetroAchievements' [emulator list](https://doc
 
 1. **Scan:** the app reads your ROMs, including zip and 7z files, and never changes them. It skips Switch, 3DS and PS3 folders.
 2. **Match:** it compares each file's fingerprint with the versions RetroAchievements accepts. Large disc games are matched by name.
-3. **Patch:** it downloads the patch and applies it to a copy, saved in `Documents\Patched games`.
+3. **Patch:** it downloads the patch and applies it to a copy. On Windows, copies are saved in `Documents\Patched games`.
 4. **Check:** it keeps the patched copy only if RetroAchievements accepts that version.
-5. **Copy:** it copies the game to the right folder on the card, then reads it back to check it. It asks before replacing a different file.
+5. **Copy:** on Windows, it copies the game to the right folder on the card, then reads it back to check it. It asks before replacing a different file.
 
 Patching works for NES, SNES, Game Boy, Game Boy Color, Game Boy Advance, Nintendo DS and Nintendo 64.
 
-Your API key is kept in Windows' credential storage and sent only to RetroAchievements.
+Your API key is sent only to RetroAchievements. It is kept in Windows' credential storage, or in the app's private folder on Android.
 
 ## Planned
 
 - Pictures of your achievements to share
-- An Android app for handhelds, with dual-screen support
+- Using both screens on dual-screen handhelds
 - Copying over USB, and patching disc games
 
 ## Built with AI
