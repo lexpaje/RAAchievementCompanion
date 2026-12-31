@@ -57,6 +57,7 @@ fn volumes() -> Vec<Volume> {
 /// Linux handhelds.
 #[cfg(windows)]
 pub fn unreadable() -> Vec<String> {
+    use std::ptr::null_mut;
     use windows_sys::Win32::Foundation::{GetLastError, ERROR_UNRECOGNIZED_VOLUME};
     use windows_sys::Win32::Storage::FileSystem::{GetDriveTypeW, GetLogicalDrives, GetVolumeInformationW};
     const REMOVABLE: u32 = 2;
@@ -68,9 +69,10 @@ pub fn unreadable() -> Vec<String> {
             .map(|i| format!("{}:\\", (b'A' + i) as char))
             .filter(|drive| {
                 let path: Vec<u16> = drive.encode_utf16().chain([0]).collect();
-                let null = std::ptr::null_mut;
                 GetDriveTypeW(path.as_ptr()) == REMOVABLE
-                    && GetVolumeInformationW(path.as_ptr(), null(), 0, null(), null(), null(), null(), 0) == 0
+                    && GetVolumeInformationW(
+                        path.as_ptr(), null_mut(), 0, null_mut(), null_mut(), null_mut(), null_mut(), 0,
+                    ) == 0
                     && GetLastError() == ERROR_UNRECOGNIZED_VOLUME
             })
             .collect()

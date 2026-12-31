@@ -4,6 +4,7 @@ import { api, count, type Game, type Hack, type Patch, type Progress, type Syste
 import { Details } from "./Details";
 import { Icon } from "./Icon";
 import { List } from "./List";
+import type { Runs } from "./PlayWith";
 
 export function Patches(props: {
   games: Game[];
@@ -11,6 +12,7 @@ export function Patches(props: {
   hasKey: boolean;
   checking: Progress | null;
   picker: ReactNode;
+  on: Runs;
   onSend: (ids: string[], patch: Patch | null, title: string) => void;
   onSettings: () => void;
 }) {
@@ -143,6 +145,7 @@ export function Patches(props: {
           hack={tab === "hacks" ? hack! : undefined}
           hasKey
           picker={props.picker}
+          on={props.on}
           onSend={props.onSend}
           onSettings={props.onSettings}
           onClose={() => (tab === "yours" ? setGame(null) : setHack(null))}

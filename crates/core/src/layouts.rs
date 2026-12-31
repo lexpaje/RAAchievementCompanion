@@ -10,15 +10,21 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 
-/// The folder names one kind of handheld expects. They come from each project's own files.
+/// The folder names one kind of handheld expects. They come from each project's own
+/// files and guides; MinUI's and muOS's come from the lists in RomM's Grout.
 #[derive(Debug, Serialize, Deserialize)]
 pub struct Preset {
     pub id: String,
     pub name: String,
+    /// "android" or "linux".
+    pub runs: String,
     /// Empty when the system folders sit directly on the card.
     pub root: String,
     /// By system id. "wonderswan.wsc" is for one kind of file only.
     pub folders: BTreeMap<String, String>,
+    /// Other names it knows, which a card may already use.
+    #[serde(default, skip_serializing)]
+    also: BTreeMap<String, String>,
 }
 
 pub fn presets() -> &'static [Preset] {
@@ -119,7 +125,7 @@ pub fn look(card: &Path) -> Option<Found> {
         }
         let mut preset = ("", 0);
         for p in presets() {
-            let fits = p.folders.values().filter(|f| names.contains(f)).count();
+            let fits = p.folders.values().chain(p.also.values()).filter(|f| names.contains(f)).count();
             if fits > preset.1 {
                 preset = (&p.id, fits);
             }
@@ -134,7 +140,7 @@ fn system_of(folder: &str) -> Option<&'static System> {
         systems::by_folder(name).or_else(|| {
             presets()
                 .iter()
-                .flat_map(|p| &p.folders)
+                .flat_map(|p| p.folders.iter().chain(&p.also))
                 .find(|(_, f)| f.eq_ignore_ascii_case(name))
                 .and_then(|(id, _)| systems::by_id(id.split('.').next()?))
         })
@@ -201,7 +207,7 @@ mod tests {
     #[test]
     fn every_preset_is_usable() {
         for p in presets() {
-            for (id, folder) in &p.folders {
+            for (id, folder) in p.folders.iter().chain(&p.also) {
                 let system = id.split('.').next().unwrap();
                 assert!(systems::by_id(system).is_some(), "{}: {id}", p.id);
                 assert_eq!(system_of(folder).map(|s| s.id), Some(system), "{}: {folder}", p.id);
@@ -210,6 +216,7 @@ mod tests {
             for main in ["nes", "snes", "gb", "gbc", "gba"] {
                 assert!(p.folders.contains_key(main), "{}: {main}", p.id);
             }
+            assert!(matches!(p.runs.as_str(), "android" | "linux"));
         }
     }
 
@@ -243,6 +250,9 @@ mod tests {
         let c = card(&["nes", "GBA", "Android"]);
         assert_eq!(goes(c.path(), &preset(""), "gba", "a.gba").unwrap(), "GBA");
         assert!(look(card(&["DCIM", "Android", "nes"]).path()).is_none(), "one folder may be chance");
+        let c = card(&["roms/Nintendo SNES - SFC", "roms/Nintendo Game Boy"]);
+        assert_eq!(look(c.path()).unwrap().preset, "muos");
+        assert_eq!(goes(c.path(), &preset("muos"), "snes", "a.sfc").unwrap(), "roms/Nintendo SNES - SFC");
         assert_eq!(look(card(&["Roms/FC", "Roms/GBA"]).path()).unwrap().preset, "onion");
     }
 

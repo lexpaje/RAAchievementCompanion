@@ -4,6 +4,7 @@ import { api, count, labels, type Game, type Patch, type Progress, type System }
 import { Details } from "./Details";
 import { Icon } from "./Icon";
 import { List } from "./List";
+import type { Runs } from "./PlayWith";
 
 const filters = {
   all: "All",
@@ -36,6 +37,7 @@ export function Games(props: {
   scanning: boolean;
   progress: Progress | null;
   picker: ReactNode;
+  on: Runs;
   onSend: (ids: string[], patch: Patch | null, title: string) => void;
   onSettings: () => void;
 }) {
@@ -194,6 +196,7 @@ export function Games(props: {
           game={chosen}
           hasKey={props.hasKey}
           picker={props.picker}
+          on={props.on}
           onSend={props.onSend}
           onSettings={props.onSettings}
           onClose={() => setOpen(null)}

@@ -2,6 +2,7 @@ import { openUrl } from "@tauri-apps/plugin-opener";
 import { X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { Icon } from "./Icon";
+import { PlayWith, type Runs } from "./PlayWith";
 import { api, labels, patchTitle, size, type Game, type Hack, type Patch } from "./api";
 
 /** What the label means for this file, in one or two sentences. */
@@ -30,6 +31,7 @@ export function Details(props: {
   hack?: Hack;
   hasKey: boolean;
   picker: ReactNode;
+  on: Runs;
   onSend: (ids: string[], patch: Patch | null, title: string) => void;
   onSettings: () => void;
   onClose: () => void;
@@ -115,6 +117,7 @@ export function Details(props: {
             ))}
           </fieldset>
         )}
+        <PlayWith system={system} on={props.on} />
         {game && (
           <details>
             <summary>File details</summary>

@@ -96,6 +96,9 @@ export function App() {
   const { handhelds } = state.settings;
   const current = handhelds.find((h) => h.name === handheld) ?? handhelds[0] ?? null;
 
+  // A handheld with folder names of its own could be either, so assume the simplest list.
+  const on = current ? (state.layouts.find((l) => l.id === current.layout.preset)?.runs ?? "linux") : "windows";
+
   if (!state.settings.setup_done) {
     return (
       <Setup
@@ -156,6 +159,7 @@ export function App() {
             scanning={scanning}
             progress={progress}
             picker={handheldPicker}
+            on={on}
             onSend={send}
             onSettings={() => setView("settings")}
           />
@@ -167,6 +171,7 @@ export function App() {
             hasKey={state.has_key}
             checking={checking}
             picker={handheldPicker}
+            on={on}
             onSend={send}
             onSettings={() => setView("settings")}
           />

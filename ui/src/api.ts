@@ -68,6 +68,7 @@ export interface Layout {
 export interface Preset {
   id: string;
   name: string;
+  runs: "android" | "linux";
   root: string;
   folders: Record<string, string>;
 }

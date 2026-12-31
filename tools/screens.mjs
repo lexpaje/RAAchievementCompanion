@@ -90,6 +90,10 @@ for (const [size, w, h, scheme] of [["desktop", 1120, 760, "light"], ["handheld"
   await shot(`${size}-1-games`);
   await page.getByRole("button", { name: /^Amber Trail NES/ }).first().click();
   await page.waitForTimeout(200);
+  await page.getByText(/^Play with/).click();
+  await page.getByText("emulator list").scrollIntoViewIfNeeded();
+  await shot(`${size}-2b-emulators`);
+  await page.getByText(/^Play with/).click();
   await page.getByText("French translation").click();
   await shot(`${size}-2-game`);
   await page.getByRole("button", { name: "Send to handheld" }).click();

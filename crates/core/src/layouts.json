@@ -2,6 +2,7 @@
   {
     "id": "android",
     "name": "Android",
+    "runs": "android",
     "root": "ROMs",
     "folders": {
       "nes": "nes",
@@ -37,8 +38,70 @@
     }
   },
   {
+    "id": "muos",
+    "name": "muOS",
+    "runs": "linux",
+    "root": "roms",
+    "folders": {
+      "nes": "nes",
+      "snes": "snes",
+      "gb": "gb",
+      "gbc": "gbc",
+      "gba": "gba",
+      "nds": "nds",
+      "n64": "n64",
+      "megadrive": "genesis",
+      "mastersystem": "sms",
+      "gamegear": "gg",
+      "sega32x": "sega32x",
+      "atari2600": "a2600",
+      "atari7800": "a7800",
+      "lynx": "lynx",
+      "pcengine": "pce",
+      "ngpc": "ngpc",
+      "ngpc.ngp": "ngp",
+      "wonderswan": "ws",
+      "wonderswan.wsc": "wsc",
+      "virtualboy": "vb",
+      "pokemini": "pokemini",
+      "psx": "psx",
+      "psp": "psp",
+      "dreamcast": "dreamcast",
+      "saturn": "saturn",
+      "segacd": "segacd",
+      "arcade": "arcade"
+    },
+    "also": {
+      "nes": "Nintendo NES-Famicom",
+      "snes": "Nintendo SNES - SFC",
+      "gb": "Nintendo Game Boy",
+      "gbc": "Nintendo Game Boy Color",
+      "gba": "Nintendo Game Boy Advance",
+      "n64": "Nintendo N64",
+      "megadrive": "Sega Mega Drive - Genesis",
+      "mastersystem": "Sega Master System",
+      "gamegear": "Sega Game Gear",
+      "sega32x": "Sega 32X",
+      "atari2600": "Atari 2600",
+      "atari7800": "Atari 7800",
+      "lynx": "Atari Lynx",
+      "pcengine": "NEC PC Engine",
+      "ngpc": "SNK Neo Geo Pocket - Color",
+      "wonderswan": "Bandai WonderSwan",
+      "virtualboy": "Nintendo Virtual Boy",
+      "pokemini": "Nintendo Pokemon Mini",
+      "psx": "Sony Playstation",
+      "psp": "Sony Playstation Portable",
+      "dreamcast": "Sega Dreamcast",
+      "saturn": "Sega Saturn",
+      "segacd": "Sega Mega CD - Sega CD",
+      "wonderswan.wsc": "Bandai WonderSwan-Color"
+    }
+  },
+  {
     "id": "knulli",
     "name": "Knulli",
+    "runs": "linux",
     "root": "roms",
     "folders": {
       "nes": "nes",
@@ -75,6 +138,7 @@
   {
     "id": "batocera",
     "name": "Batocera",
+    "runs": "linux",
     "root": "roms",
     "folders": {
       "nes": "nes",
@@ -111,6 +175,7 @@
   {
     "id": "rocknix",
     "name": "ROCKNIX",
+    "runs": "linux",
     "root": "roms",
     "folders": {
       "nes": "nes",
@@ -148,6 +213,7 @@
   {
     "id": "arkos",
     "name": "ArkOS",
+    "runs": "linux",
     "root": "",
     "folders": {
       "nes": "nes",
@@ -179,6 +245,7 @@
   {
     "id": "onion",
     "name": "Onion",
+    "runs": "linux",
     "root": "Roms",
     "folders": {
       "nes": "FC",
@@ -207,6 +274,7 @@
   {
     "id": "minui",
     "name": "MinUI or NextUI",
+    "runs": "linux",
     "root": "Roms",
     "folders": {
       "nes": "Nintendo Entertainment System (FC)",
