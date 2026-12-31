@@ -6,7 +6,9 @@ Find the achievements in the games you already own, try ROM hacks, and put them 
 
 ![The Games screen, listing each game with its achievement status](docs/images/games.png)
 
-You supply your own ROMs. The app downloads [RetroAchievements](https://retroachievements.org) patches, never games.
+Unofficial: not affiliated with or endorsed by [RetroAchievements](https://retroachievements.org).
+
+**Use only games you own.** You supply your own ROMs. The app downloads patches only. It never provides games or helps find them.
 
 ## How to use it
 
@@ -77,6 +79,13 @@ npm run tauri build
 
 The installer appears in `target/release/bundle/nsis`.
 
+## Credits
+
+- [RetroAchievements](https://retroachievements.org): achievement data
+- [RAPatches](https://github.com/RetroAchievements/RAPatches) and the authors of each patch
+- [rcheevos](https://github.com/RetroAchievements/rcheevos) (MIT): game identification
+- [libretro-database](https://github.com/libretro/libretro-database) (CC BY-SA 4.0): game names
+
 ---
 
-Screenshots show the app's real screens with made-up games. This project is not affiliated with RetroAchievements.
+Screenshots show the app's real screens with made-up games.
