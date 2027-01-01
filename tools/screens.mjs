@@ -575,6 +575,7 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
   await page.waitForTimeout(200);
   await shot("18-emulators");
   await see("Pizza Boy C");
+  await see("PokéDaisy");
   await pad("a");
   await shot("19-retroarch");
   await see("Emulator not updated");

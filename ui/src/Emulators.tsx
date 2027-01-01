@@ -379,6 +379,37 @@ export function EmulatorsFor({ system, onBack }: { system: System; onBack: () =>
   );
 }
 
+/** Emulators that use a second screen. They are not on RetroAchievements' list, so they are only links. */
+function TwoScreens({ systems }: { systems: System[] }) {
+  const some = Object.entries(list.two_screens)
+    .map(([name, e]) => ({ name, ...e, plays: systems.filter((s) => e.systems.includes(s.id)) }))
+    .filter((e) => e.plays.length);
+  if (!some.length) return null;
+  return (
+    <>
+      <h2>For two screens</h2>
+      <p className="tip">
+        These emulators show extras, such as a map, on a second screen. They are not on RetroAchievements' emulator list, and Tassei doesn't check them.
+      </p>
+      {some.map((e) => (
+        <button key={e.name} className="er" onClick={() => openUrl(e.url)}>
+          <Cells>
+            <span className="en">
+              <b>{e.name}</b>
+              <small>{e.plays.map((s) => systemName({ system: s.id, system_name: s.name }, true)).join(", ")}</small>
+              <small>{e.about}</small>
+            </span>
+            <span className="mk es none">
+              <span>Official site</span>
+            </span>
+            <I n="next" />
+          </Cells>
+        </button>
+      ))}
+    </>
+  );
+}
+
 /** Every emulator, in Settings. */
 export function EmulatorsPage({ onBack }: { onBack: () => void }) {
   const { emus, state, owned } = useApp();
@@ -411,6 +442,7 @@ export function EmulatorsPage({ onBack }: { onBack: () => void }) {
         {!device && "To check the emulators on a handheld, open Tassei there. "}From RetroAchievements' emulator list, checked {checked}.
       </p>
       <Line onClick={() => openUrl(list.source)}>See the list</Line>
+      <TwoScreens systems={wanted} />
     </Page>
   );
 }

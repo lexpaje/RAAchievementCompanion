@@ -25,6 +25,10 @@
     "WatermelonDS": { "url": "https://retroachievements.org/downloads", "runs": ["android"], "android": ["me.magnum.melondualds"], "hardcore": null },
     "Yaba Sanshiro": { "url": "https://www.yabasanshiro.com/", "runs": ["android"], "android": ["org.devmiyax.yabasanshioro2", "org.devmiyax.yabasanshioro2.pro"], "hardcore": true }
   },
+  "two_screens": {
+    "PokéDaisy": { "url": "https://pokedaisy.com/", "about": "Pokémon games", "systems": ["gb", "gbc", "gba", "nds"] },
+    "GBA DS": { "url": "https://github.com/kyannon/gba-ds", "about": "For handhelds only", "systems": ["gb", "gbc", "gba"] }
+  },
   "systems": {
     "nes": { "core": "FCEUmm", "others": ["RANes"] },
     "snes": { "core": "Snes9x", "others": ["RASnes9x"] },
