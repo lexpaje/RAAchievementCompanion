@@ -32,7 +32,9 @@ Patches are made by fans and come from RetroAchievements' collection. Tassei gro
 | Translation | The original game in another language. |
 | Subset | Extra achievements for the original game. |
 
-**Discover** lists them all, those for your own games first. You need the original game to use a patch.
+Some subsets need no patch: RetroArch 1.22.1 and newer load them with the original game. Tassei leaves those out of Discover and lists them separately on the game's page, for older or other emulators.
+
+**Discover** lists the rest, those for your own games first. You need the original game to use a patch.
 
 ![Discover: patches for the games in your folder, with the achievements of the chosen one](docs/images/discover.png)
 

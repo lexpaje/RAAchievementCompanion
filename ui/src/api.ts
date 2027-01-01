@@ -49,6 +49,8 @@ export interface Offer {
   points: number;
   icon: string | null;
   file: string;
+  /** Subsets only: newer emulators load it with the original game, a challenge once it is turned on. */
+  included?: "bonus" | "challenge" | null;
   /** Hacks only: everyone who has played it so far, where that is known. */
   players?: number;
 }

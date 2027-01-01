@@ -86,6 +86,8 @@ pub struct Lists {
     ra: HashMap<&'static str, RaIndex>,
     /// The names in RetroAchievements' patch collection.
     files: Option<Vec<Listed>>,
+    /// The achievement sets of the games that have a subset there.
+    sets: offers::Sets,
 }
 
 #[derive(Default)]
@@ -210,6 +212,20 @@ impl Lists {
                 }
             };
         }
+        // Without this every subset counts as one that needs a patch, which works everywhere.
+        for system in used.iter().filter(|s| s.patchable) {
+            job.check()?;
+            let Some(console) = system.ra_id else { continue };
+            let games = lists.with_subsets(system.id);
+            if games.is_empty() {
+                continue;
+            }
+            let asked = key.filter(|_| !ra_down).map(|key| net.game_sets(store, console, &games, key, fresh));
+            ra_down |= matches!(asked, Some(Err(_)));
+            if let Some(sets) = asked.and_then(Result::ok).or_else(|| net.game_sets_cached(store, console)) {
+                lists.sets.insert(system.id, sets);
+            }
+        }
         job.progress(used.len(), used.len());
         Ok((lists, problems.into_iter().collect()))
     }
@@ -222,6 +238,9 @@ impl Lists {
             lists.dats.insert(system.id, Dat::new(known.collect()));
             if let Some(games) = system.ra_id.and_then(|id| net.ra_games_cached(store, id)) {
                 lists.ra.insert(system.id, RaIndex::new(games));
+            }
+            if let Some(sets) = system.ra_id.and_then(|id| net.game_sets_cached(store, id)) {
+                lists.sets.insert(system.id, sets);
             }
         }
         lists
@@ -345,7 +364,14 @@ impl Lists {
 
     /// Everything that can be patched, or None while the collection's list isn't here.
     pub fn offers(&self) -> Option<Vec<Offer>> {
-        Some(offers::offers(self.files.as_ref()?, &self.ra))
+        Some(offers::offers(self.files.as_ref()?, &self.ra, &self.sets))
+    }
+
+    fn with_subsets(&self, system: &str) -> BTreeSet<u32> {
+        match (&self.files, self.ra.get(system)) {
+            (Some(files), Some(ra)) => offers::with_subsets(files, system, ra),
+            _ => BTreeSet::new(),
+        }
     }
 
     /// The versions of a game that one file in the collection makes, as RetroAchievements lists them.

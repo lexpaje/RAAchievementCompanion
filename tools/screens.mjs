@@ -45,12 +45,18 @@ offer(can[1], "improvement", "Reduced flashing"), offer(can[2], "translation", "
 for (let i = 0; i < 70; i++) offer(can[5], "hack", `${can[5].title.split(":")[0]}: Remix ${i + 1}`, `${can[5].title.split(":")[0]}: Remix ${i + 1}`);
 for (let i = 6; i < 60; i += 2) offer(can[i], ["hack", "translation", "improvement"][i % 3], ["Redux", "German", "Bug fixes"][i % 3], i % 3 ? can[i].title : `${can[i].title} Redux`);
 for (let i = 0; i < 900; i++) offers.push({ ...offers[4], original: null, from: "Violet Harbour", title: `Violet Harbour Remix ${i + 1}`, name: `Remix ${i + 1}`, game_id: 20000 + i, file: `x/${i}.zip` });
+// Subsets that newer emulators load without a patch. One game has nothing else, one isn't the version they
+// accept, and one has its copy already.
+const bare = (status) => can.slice(10).find((g) => g.status === status && !offers.some((o) => o.original === g.game_id));
+const [alone, refused] = [bare("achievements"), bare("other_version")];
+for (const [g, name, included] of [[can[0], "Bonus", "bonus"], [can[0], "Low level", "challenge"], [alone, "Bonus", "bonus"], [refused, "Other way", "bonus"], [can[9], "Bonus", "bonus"]])
+  offer(g, "subset", name, `${g.title}: ${name}`), (offers.at(-1).included = included);
 // Copies made before, two of them from one game.
 const copy = (o) => {
   const from = games.find((g) => g.game_id === o.original);
   return { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: `${o.title} v1.2 (by Someone)`, file: `${o.title}.zip` };
 };
-games.push(...offers.filter((o) => o.original === can[8].game_id || o.name === "Remix 3" && o.original || o.name === "Remix 4" && o.original).map(copy));
+games.push(...offers.filter((o) => o.original === can[8].game_id || o.original === can[9].game_id || o.name === "Remix 3" && o.original || o.name === "Remix 4" && o.original).map(copy));
 // From a server, because a test browser can't stand in for one in a window that a page opened.
 const pictures = createServer((ask, answer) => {
   const n = Number(/(\d+)\.png/.exec(ask.url)?.[1] ?? 0);
@@ -262,7 +268,11 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await page.waitForTimeout(2000);
   await shot(`${size}-08-full`);
   await press("Close");
-  await press(/^Subsets/);
+  await press(/^Subsets that need no patch/);
+  await page.getByRole("radio", { name: /Low level/ }).click();
+  await page.waitForTimeout(300);
+  await shot(`${size}-08b-no-patch-needed`);
+  await press(/^Subsets(?! that)/);
   await page.getByRole("radio", { name: /Speedrun/ }).click();
   await press(/^Patch a copy/);
   await page.waitForTimeout(1200);
@@ -418,6 +428,33 @@ async function twoScreens({ page, other, pad }) {
   const again = await back;
   await page.waitForTimeout(600);
   check((await again.locator(".page").count()) === 1 && !(await page.locator(".page").count()), "the second screen doesn't come back");
+}
+
+// Subsets without a patch: not offered, still there for older emulators, and a copy made before stays.
+if (!only || only === "subsets") {
+  const { page, press, shot } = await open(1280, 800);
+  const see = async (ok, what) => (await ok) || errors.push(`subsets: ${what}`);
+  const find = async (title) => {
+    await page.getByLabel("Search your games").fill(title);
+    await page.waitForTimeout(400);
+  };
+  await find(alone.title);
+  await page.locator(".row").getByText(alone.title, { exact: true }).first().click();
+  await press(/^Subsets that need no patch/);
+  await page.waitForTimeout(300);
+  await shot("subsets-only");
+  await see(page.getByRole("button", { name: /^Send to/ }).first().isVisible(), "the original can't be sent");
+  await find(can[9].title);
+  await page.locator(".row", { hasText: `${can[9].title}: Bonus` }).first().click();
+  await see(page.getByText("Remove this copy").isVisible(), "a copy made before can't be removed");
+  await shot("subsets-copy");
+  await press("Discover");
+  for (const [name, offered] of [["Speedrun", 1], ["Low level", 0], ["Other way", 1]]) {
+    await page.getByLabel("Search patches").fill(name);
+    await page.waitForTimeout(400);
+    if ((await page.locator(".row", { hasText: name }).count()) !== offered) errors.push(`subsets: Discover ${offered ? "misses" : "offers"} ${name}`);
+  }
+  await page.close();
 }
 
 // The app on a handheld, used with its buttons only. Sizes are what Android reports, with the density.
@@ -606,6 +643,14 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
   if (other) await pad("l1"), await twoScreens({ page, other, pad });
   await page.close();
 
+  const subsets = await context(false);
+  await subsets.page.getByText("Amber Trail", { exact: true }).first().tap();
+  await subsets.page.waitForTimeout(400);
+  await (subsets.other || subsets.page).getByRole("button", { name: /^Subsets that need no patch/ }).tap();
+  await subsets.page.waitForTimeout(400);
+  await subsets.see("Low level");
+  await subsets.shot("30-no-patch-needed");
+  await subsets.page.close();
   const start = await context(true);
   await start.shot("31-intro");
   await start.see("What RetroAchievements is");

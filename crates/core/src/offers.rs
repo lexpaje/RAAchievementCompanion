@@ -3,8 +3,9 @@
 
 use crate::library::{tidy, PatchKind, RaIndex};
 use crate::names::{is_tagged, key, plain, ra_keys, subset};
+use crate::net::GameSet;
 use serde::{Deserialize, Serialize};
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 
 /// One file in the collection: its path, such as "NES/Hacks/Mega Man/14752-MM1-TheNewLands.zip".
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -29,7 +30,22 @@ pub struct Offer {
     pub points: u32,
     pub icon: Option<String>,
     pub file: String,
+    /// Set when newer emulators load these achievements with the original game, without a patch.
+    pub included: Option<Included>,
 }
+
+/// How an achievement set comes with the original game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Included {
+    /// By itself.
+    Bonus,
+    /// Once the player turns it on at RetroAchievements.
+    Challenge,
+}
+
+/// The achievement sets of games, by system and game.
+pub type Sets = HashMap<&'static str, HashMap<u32, Vec<GameSet>>>;
 
 /// The collection's folder for each system the app can patch.
 #[rustfmt::skip]
@@ -38,7 +54,7 @@ const FOLDERS: &[(&str, &str)] = &[
     ("GBA", "gba"), ("NDS", "nds"), ("N64", "n64"),
 ];
 
-pub fn offers(files: &[Listed], ra: &HashMap<&'static str, RaIndex>) -> Vec<Offer> {
+pub fn offers(files: &[Listed], ra: &HashMap<&'static str, RaIndex>, sets: &Sets) -> Vec<Offer> {
     let mut bases: HashMap<(&str, &str), Option<u32>> = HashMap::new();
     let mut out: Vec<Offer> = Vec::new();
     for Listed(file) in files {
@@ -94,10 +110,38 @@ pub fn offers(files: &[Listed], ra: &HashMap<&'static str, RaIndex>) -> Vec<Offe
             points: game.points,
             icon: Some(game.icon.clone()).filter(|i| !i.is_empty()),
             file: file.clone(),
+            included: if kind == PatchKind::Subset { included(ra, sets.get(system), &game.title) } else { None },
         });
     }
     tell_apart(&mut out);
     out
+}
+
+/// The games of a system that have a subset in the collection.
+pub fn with_subsets(files: &[Listed], system: &str, ra: &RaIndex) -> BTreeSet<u32> {
+    let Some((folder, _)) = FOLDERS.iter().find(|(_, s)| *s == system) else { return BTreeSet::new() };
+    files
+        .iter()
+        .filter_map(|Listed(file)| {
+            let (place, name) = file.rsplit_once('/')?;
+            let id = name.split_once('-')?.0.trim().parse().ok()?;
+            (place.split('/').next() == Some(*folder)).then_some(())?;
+            ra.exactly(subset(&ra.game(id)?.title)?.0)
+        })
+        .collect()
+}
+
+/// Only what RetroAchievements itself calls a bonus or challenge set needs no patch. Any doubt
+/// means that it does: no answer, no such set, or two with the same name.
+fn included(ra: &RaIndex, sets: Option<&HashMap<u32, Vec<GameSet>>>, title: &str) -> Option<Included> {
+    let (base, name) = subset(title)?;
+    let of_game = sets?.get(&ra.exactly(base)?)?;
+    let mut same = of_game.iter().filter(|s| s.title.trim().eq_ignore_ascii_case(name.trim()));
+    match (same.next()?.kind.as_str(), same.next()) {
+        ("bonus", None) => Some(Included::Bonus),
+        ("challenge", None) => Some(Included::Challenge),
+        _ => None,
+    }
 }
 
 /// The kind of patch comes from its folder. None is for what the app can't finish by itself.
@@ -182,6 +226,12 @@ fn words(title: &str) -> Vec<String> {
 }
 
 impl RaIndex {
+    /// The one game with exactly this title.
+    fn exactly(&self, title: &str) -> Option<u32> {
+        let mut same = self.games.iter().filter(|g| g.title.trim() == title.trim());
+        same.next().filter(|_| same.next().is_none()).map(|g| g.id)
+    }
+
     /// The game with this title, or the one whose title starts with it: the collection's folders
     /// use short names, such as "Pokemon Red" and "Zelda II".
     pub fn titled(&self, name: &str) -> Option<u32> {
@@ -247,7 +297,7 @@ mod tests {
             "README.md",
         ]
         .map(|f| Listed(f.into()));
-        let all: Vec<_> = offers(&files, &ra)
+        let all: Vec<_> = offers(&files, &ra, &Sets::new())
             .into_iter()
             .map(|o| (o.original, o.from, o.name, o.kind))
             .collect();
@@ -264,5 +314,34 @@ mod tests {
         assert_eq!(ra.titled("Test Red and Blue"), Some(1));
         assert_eq!(ra.titled("Legend of Test - Oracle"), Some(4));
         assert_eq!(ra.titled("Tes"), None);
+    }
+
+    #[test]
+    fn only_bonus_and_challenge_sets_need_no_patch() {
+        let game = |id, title: &str| RaGame {
+            id,
+            title: title.into(),
+            achievements: 10,
+            points: 100,
+            icon: String::new(),
+            hashes: vec![],
+        };
+        let kinds = ["bonus", "challenge", "specialty", "exclusive", "will_be_bonus", "core", "something new"];
+        let mut games = vec![game(1, "Test Red | Test Blue"), game(2, "Test Green"), game(3, "Test Red | Test Blue [Subset - Twice]")];
+        games.extend((10..).zip(kinds).map(|(i, k)| game(i, &format!("Test Red | Test Blue [Subset - Set {k}]"))));
+        games.push(game(30, "Test Green [Subset - Set bonus]"));
+        games.push(game(31, "Test Yellow [Subset - Set bonus]"));
+        let files: Vec<_> = games.iter().map(|g| Listed(format!("Game Boy/Subset/{}-X.zip", g.id))).collect();
+        let ra = HashMap::from([("gb", RaIndex::new(games))]);
+        assert_eq!(with_subsets(&files, "gb", &ra["gb"]), BTreeSet::from([1, 2]));
+        assert!(with_subsets(&files, "gbc", &ra["gb"]).is_empty());
+
+        let set = |title: &str, kind: &str| GameSet { title: title.into(), kind: kind.into() };
+        let mut of_red: Vec<_> = kinds.iter().map(|k| set(&format!("Set {k}"), k)).collect();
+        of_red.extend([set("Twice", "bonus"), set("Twice", "specialty")]);
+        let sets = Sets::from([("gb", HashMap::from([(1, of_red), (2, vec![])]))]);
+        let found: Vec<_> = offers(&files, &ra, &sets).into_iter().filter_map(|o| Some((o.game_id, o.included?))).collect();
+        assert_eq!(found, [(10, Included::Bonus), (11, Included::Challenge)]);
+        assert!(offers(&files, &ra, &Sets::new()).iter().all(|o| o.included.is_none()), "not known");
     }
 }
