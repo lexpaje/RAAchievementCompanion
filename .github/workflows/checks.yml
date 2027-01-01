@@ -1,0 +1,44 @@
+name: Checks
+
+# Quick checks for work in progress. The apps themselves are built by build.yml.
+on:
+  push:
+    branches: ["feature/**", "claude/**"]
+  # Only for copies of the repository. Branches in it are checked above already.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  shared:
+    name: Shared code
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo test -p companion-core --locked
+
+  app:
+    name: Screens and app
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - run: npm run build
+      - run: sudo apt-get update -qq && sudo apt-get install -y -qq libwebkit2gtk-4.1-dev
+      # Nothing is run here, so optimising the libraries would only cost time.
+      - run: cargo check -p tassei --locked --config 'profile.dev.package."*".opt-level=0'
