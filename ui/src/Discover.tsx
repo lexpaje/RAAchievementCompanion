@@ -7,7 +7,7 @@ import { EmulatorsFor, PlayRow } from "./Emulators";
 import { FlowPage } from "./flow";
 import { ChooseHand, Next, Strip } from "./GamePage";
 import { Pop, type Panel } from "./Games";
-import { Console, Go, Head, Held, I, Icon, Line, ListHints, Opt, Page, Recommended, Sq } from "./kit";
+import { Console, Go, Head, Held, I, Icon, Kv, Line, ListHints, Opt, Page, Recommended, Sq } from "./kit";
 import { List } from "./List";
 import { byTitle, fullName, kindOrder, kinds, kindSays, kindsMany, ownKinds, plain, systemName } from "./model";
 
@@ -189,6 +189,7 @@ export function Discover({ band }: { band: ReactNode }) {
                   </span>
                   <span className="ach dn">
                     <b>{r.offer.achievements}</b> {look.brief ? "to earn" : "achievements"}
+                    {r.offer.players !== undefined && <small>{count(r.offer.players, "player")}</small>}
                   </span>
                 </>
               )
@@ -326,6 +327,7 @@ function HackPage({ hack: { offer: o, from, copy, state }, onPanel }: { hack: Ha
         )
       }
     >
+      {o.players !== undefined && <Kv k="Players so far">{o.players.toLocaleString()}</Kv>}
       {from ? (
         <div className="made">
           <Icon path={from.icon} />

@@ -5,7 +5,7 @@ mod secret;
 use companion_core::card::{self, Drive, Item, Plan, Report};
 use companion_core::layouts::{self, Layout, Preset};
 use companion_core::library::{made_id, Game, Lists};
-use companion_core::net::{Achievement, Achievements, Net};
+use companion_core::net::{Achievement, Achievements, Counts, Net};
 use companion_core::offers::Offer;
 use companion_core::popular::{self, Popular};
 use companion_core::scan::{self, Rom};
@@ -349,6 +349,17 @@ async fn popular_games(app: State<'_, Arc<App>>) -> Reply<Option<Popular>> {
     .await
 }
 
+/// How many people have played these games of a system. Without `ask`, only what is known already.
+#[tauri::command]
+async fn players(app: State<'_, Arc<App>>, system: String, games: HashSet<u32>, ask: bool) -> Reply<Counts> {
+    work(&app, move |app| {
+        let console = SYSTEMS.iter().find(|s| s.id == system).and_then(|s| s.ra_id).context("There is no such system")?;
+        let key = ask.then(secret::get).flatten();
+        Ok(app.net.players(&app.store, console, key.as_deref(), &games))
+    })
+    .await
+}
+
 #[tauri::command]
 async fn drives(app: State<'_, Arc<App>>) -> Reply<Vec<Drive>> {
     work(&app, |_| Ok(card::drives())).await
@@ -680,6 +691,7 @@ pub fn run() {
             scan_games,
             offers,
             popular_games,
+            players,
             remove_copy,
             android_cores,
             drives,

@@ -126,7 +126,7 @@ function Note({ k, title, children }: { k: "no" | "unk"; title: string; children
 
 const gives = (g: Game, o: Offer) =>
   o.kind === "hack"
-    ? count(o.achievements, "new achievement")
+    ? [count(o.achievements, "new achievement"), ...(o.players === undefined ? [] : [count(o.players, "player")])].join(", ")
     : o.kind === "subset"
       ? count(o.achievements, "extra achievement")
       : g.status === "other_version"

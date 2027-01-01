@@ -615,6 +615,58 @@ fn popular_games_come_from_one_request_per_system() {
 }
 
 #[test]
+fn hacks_get_their_players_page_by_page() {
+    let page = |ids: std::ops::Range<u32>| {
+        let games = ids.map(|i| serde_json::json!({"id": i.to_string(), "attributes": {"title": "G", "playersTotal": 1000 - i}}));
+        serde_json::json!({ "data": games.collect::<Vec<_>>() }).to_string().into_bytes()
+    };
+    let at = |n: &str| format!("/games?filter%5BsystemId%5D=7&sort=-playersTotal&page%5Bsize%5D=100{n}");
+    let (two, three) = (at("&page%5Bnumber%5D=2"), at("&page%5Bnumber%5D=3"));
+    let first = HashMap::from([(at(""), page(0..100)), (two.clone(), page(100..200))]);
+    let (base, log) = serve(first.clone());
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().into()).unwrap();
+    let mut net = Net::new();
+    net.ra_v2_base = base;
+    net.ra_gap = Duration::ZERO;
+    let asked = || log.lock().unwrap().len();
+
+    // Nothing is asked without a key. Then the third page fails, and what came before stays.
+    let wanted = [5, 150, 250].into();
+    assert!(net.players(&store, 7, None, &wanted).players.is_empty());
+    assert_eq!(asked(), 0);
+    let some = net.players(&store, 7, Some("good"), &wanted);
+    assert_eq!((some.players, some.next), (HashMap::from([(5, 995), (150, 850)]), Some(3)));
+    assert_eq!(asked(), 3);
+
+    // The next time goes on from there, and after that nothing is asked again.
+    let (base, log) = serve(HashMap::from([(three, page(200..250 + 1))]));
+    net.ra_v2_base = base;
+    for _ in 0..2 {
+        let all = net.players(&store, 7, Some("good"), &wanted);
+        assert_eq!((all.players.len(), all.players[&250], all.next), (3, 750, None));
+    }
+    assert_eq!(log.lock().unwrap().len(), 1);
+
+    // No more pages than needed, and no endless list when every page is the same.
+    let fresh = |pages| {
+        let (base, log) = serve(pages);
+        let dir = tempfile::tempdir().unwrap();
+        let mut net = Net::new();
+        net.ra_v2_base = base;
+        net.ra_gap = Duration::ZERO;
+        let store = Store::open(dir.path().into()).unwrap();
+        move |wanted: &[u32]| {
+            let _dir = &dir;
+            let all = net.players(&store, 7, Some("good"), &wanted.iter().copied().collect());
+            (all.players.len(), all.next, log.lock().unwrap().len())
+        }
+    };
+    assert_eq!(fresh(first)(&[5]), (1, None, 1));
+    assert_eq!(fresh(HashMap::from([(at(""), page(0..100)), (two, page(0..100))]))(&[5, 999]), (1, None, 2));
+}
+
+#[test]
 fn series_still_show_without_the_player_counts() {
     let (base, log) = serve(HashMap::new());
     let dir = tempfile::tempdir().unwrap();

@@ -108,7 +108,9 @@ function fakeBackend({ data, first, here }) {
   const commands = {
     "plugin:event|listen": ({ handler }) => (progress.push(handler), handler),
     start: snapshot, scan_games: snapshot, stop: () => null,
-    offers: () => data.offers, popular_games: () => data.popular, find_emulators: () => data.emulators, connected: () => ["F:\\", null],
+    offers: () => data.offers, popular_games: () => data.popular,
+    // As with a new account, the counts arrive one system after the other.
+    players: async ({ games }) => (await wait(50), { next: null, players: Object.fromEntries(games.filter((g) => g % 7).map((g) => [g, Math.round(48000 / (1 + (g % 90)))])) }), find_emulators: () => data.emulators, connected: () => ["F:\\", null],
     drives: () => [{ path: "F:\\", name: "SD CARD", total: 256e9, free: 101e9, removable: true }],
     unreadable_cards: () => data.blocked ?? [], card_layout: () => null,
     achievements: () => ({ points: 1200, softcore_points: 40, recent: list(1, 5).slice(0, 5).map((a) => ({ ...a, game_id: 1, game_title: "Amber Trail" })), games: data.games.filter((g) => g.game_id && g.status === "achievements")
@@ -306,6 +308,13 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await press(/^Translations?/);
   await page.waitForTimeout(200);
   await shot(`${size}-15-translations`);
+  await press(/^Hacks?/);
+  await page.waitForTimeout(200);
+  await row(/Hack of/);
+  await page.waitForTimeout(600);
+  await shot(`${size}-15b-hacks`);
+  if (!(await page.getByText("Players so far").count())) errors.push(`${size}: a hack doesn't show its players`);
+  await back();
   await press("Popular");
   await page.waitForTimeout(400);
   await shot(`${size}-40-popular`);
@@ -527,6 +536,17 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
   await page.waitForTimeout(600);
   await shot("14-hack");
   if (solo) await pad("b");
+  if (!solo) await pad("b");
+  await pad("y", "down", "down", "a", "b");
+  await page.waitForTimeout(300);
+  await shot("14b-hacks");
+  await see(/^[\d,]+ players$/);
+  if (await page.evaluate(() => [...document.querySelectorAll(".row .ach small")].some((e) => e.scrollWidth > e.clientWidth))) errors.push(`${size}: the players of a hack don't fit`);
+  await pad("a");
+  await page.waitForTimeout(600);
+  await shot("14c-hack");
+  await see("Players so far");
+  await pad("b");
   await pad("r1");
   await page.waitForTimeout(400);
   await shot("40-popular");
