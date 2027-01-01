@@ -6,7 +6,7 @@ import type { Info, Scores } from "./model";
 import type { Updates } from "./updates";
 
 export type View = "games" | "discover" | "popular" | "mine" | "settings";
-export type Setting = "folder" | "account" | "add" | "emus" | "buttons" | "intro" | "updates" | "about" | `hand:${string}`;
+export type Setting = "folder" | "account" | "add" | "emus" | "buttons" | "screens" | "intro" | "updates" | "about" | `hand:${string}`;
 
 /** What every screen can see and do. */
 export interface App {

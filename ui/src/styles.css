@@ -3138,3 +3138,25 @@ nav > .k {
     gap: 16px;
   }
 }
+/* Two screens: the list has one, the page the other. */
+.scr.duo1.duo1,
+.scr.duo2.duo2 {
+  grid: 100%/100%;
+}
+.duo1:not(.sm) .rows:not(.disc):not(.popu) .row:not(.set) {
+  grid-template-columns: var(--ic) minmax(0, 1fr) 126px 190px;
+}
+.duo1:not(.sm) .disc .row {
+  grid-template-columns: 112px minmax(0, 1fr) 24px 150px;
+}
+.duo1 .dev {
+  width: 440px;
+}
+.duo2 .one,
+.duo2 .flow,
+.scr.duo2.it .ip {
+  padding: 24px 28px 20px;
+}
+
+/* Takes the keys for a field on the second screen. It has to be there, but not to be seen. */
+.scribe { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }

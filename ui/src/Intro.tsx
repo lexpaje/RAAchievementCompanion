@@ -1,10 +1,11 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { count, type Game, type Kind, type Progress } from "./api";
 import { useApp } from "./context";
-import { device, refocus, useKeys, useLook, type Hint } from "./device";
+import { device, refocus, useKeys, usePageLook, type Hint } from "./device";
 import { Bar, Cover, Drawn, Fb, Gear, Go, Halves, Line, Page, Sq, drawnBadges, drawnCovers } from "./kit";
 import { useKeyForm } from "./KeyForm";
 import { kinds, type Scores } from "./model";
+import { second } from "./second";
 
 const STEPS = 5;
 
@@ -22,7 +23,7 @@ function firstGame(games: Game[], scores: Scores): Game | null {
 export function Intro({ progress, onDone }: { progress: Progress | null; onDone: (game: string | null) => void }) {
   const { state, scores, scanning, scan, change, chooseFolder } = useApp();
   const { settings, has_key } = state;
-  const look = useLook();
+  const look = usePageLook();
   const [step, setStep] = useState(1);
   const next = () => setStep((s) => s + 1);
   const form = useKeyForm((s) => {
@@ -119,7 +120,7 @@ export function Intro({ progress, onDone }: { progress: Progress | null; onDone:
         foot={
           <>
             {now.go}
-            {!(device && look.solo) && (
+            {!(device && look.solo && !second()) && (
               <div className="two">
                 {step > 1 ? <Line onClick={() => setStep(step - 1)}>
                     <Fb of="B" />

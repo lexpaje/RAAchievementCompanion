@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, type Game, type Popular as Lists, type PopularGame } from "./api";
 import { Nav } from "./App";
 import { useAchievements, useApp } from "./context";
-import { device, enterPage, leavePage, useFocus, useKeys, useLook, usingButtons } from "./device";
+import { device, enterPage, leavePage, useFocus, useKeys, useLook, usePageLook, usingButtons } from "./device";
 import { Next } from "./GamePage";
 import { Pop } from "./Games";
 import { Console, Go, Head, Icon, Kv, ListHints, Opt, Page, Sq } from "./kit";
@@ -211,7 +211,7 @@ export function Popular({ band }: { band: ReactNode }) {
 
 function PopularPage({ entry: { game: g, own } }: { entry: Entry }) {
   const { state, scores, showGame, scan, scanning, setOpen } = useApp();
-  const look = useLook();
+  const look = usePageLook();
   const score = scores.get(g.id);
   const all = useAchievements(g.id, score?.earned ?? 0);
   return (
@@ -243,7 +243,7 @@ function PopularPage({ entry: { game: g, own } }: { entry: Entry }) {
         <div className="note mk3">
           <Sq k="no" />
           <span>
-            <b>Not in your folder</b>Tassei works only with games you own.
+            <b>Not in your folder</b>
           </span>
         </div>
       )}

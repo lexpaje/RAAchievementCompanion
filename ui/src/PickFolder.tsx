@@ -8,6 +8,16 @@ interface Drive {
   path: string;
 }
 
+const Place = ({ name, what, onClick }: { name: string; what?: string; onClick: () => void }) => (
+  <button className="kv place" onClick={onClick}>
+    <span>
+      <b>{name}</b>
+      {what && <small>{what}</small>}
+    </span>
+    <I n="next" />
+  </button>
+);
+
 /** Android has no folder chooser that gives a path, so the app has its own small one. */
 export function PickFolder({ onPick }: { onPick: (path: string | null) => void }) {
   const box = useRef<HTMLDialogElement>(null);
@@ -60,15 +70,6 @@ export function PickFolder({ onPick }: { onPick: (path: string | null) => void }
     if (!at) return onPick(null);
     setAt(drives.some((d) => d.path === at) ? null : at.slice(0, at.lastIndexOf("/")));
   };
-  const Place = ({ name, what, onClick }: { name: string; what?: string; onClick: () => void }) => (
-    <button className="kv place" onClick={onClick}>
-      <span>
-        <b>{name}</b>
-        {what && <small>{what}</small>}
-      </span>
-      <I n="next" />
-    </button>
-  );
 
   return (
     <dialog
