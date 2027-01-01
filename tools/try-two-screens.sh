@@ -30,6 +30,9 @@ see() {
     sleep 2
   done
   bad "$1"
+  # What is there instead, so that the log of the run is enough to find out why.
+  echo "  on the screens: $(grep -oE '(text|content-desc)="[^"]+"' "$out/ui.xml" | cut -d'"' -f2 | sort -u | head -30 | paste -sd'|')"
+  echo "  in front: $(adb shell dumpsys window | grep -E 'mCurrentFocus|mFocusedApp' | tr -s ' \r\n' ' ')"
 }
 
 timeout 120 adb wait-for-device || { echo "The emulator did not start"; exit 1; }
@@ -107,6 +110,7 @@ adb shell settings put global overlay_display_devices 1240x1080/420
 logged "the page has its window" 2; sleep 3; see "ROM folder"; shot 18-two-again
 adb logcat -d > "$out/logcat.txt"
 log | head -40
-grep -E "FATAL|AndroidRuntime: |CONSOLE" "$out/logcat.txt" | head -30
+# Crashes, also outside of Java, and apps that Android closed by itself.
+grep -E "FATAL|Fatal signal|ANR in|has died|Killing |lowmemorykiller|RustStdoutStderr|CONSOLE" "$out/logcat.txt" | grep -E "FATAL|ANR|tassei|webview|lowmemory|CONSOLE|Rust" | cut -c1-240 | tail -40
 adb shell pidof $app || { echo "The app closed by itself"; failed=1; }
 exit $failed
