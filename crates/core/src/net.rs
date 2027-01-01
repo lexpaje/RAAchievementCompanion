@@ -6,13 +6,15 @@ use crate::store::Store;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 const DAY: u64 = 86_400;
 /// RetroAchievements publishes no limit, so stay well clear of being a burden.
 const RA_GAP: Duration = Duration::from_millis(1000);
+/// Far more than any system has, in case the list never ends.
+const MAX_PAGES: u32 = 60;
 const PATCH_FILES: &str = "patch-files";
 const MAX_PATCH: u64 = 150 << 20;
 
@@ -52,6 +54,16 @@ pub struct RaHash {
     pub md5: String,
     pub name: String,
     pub patch_url: Option<String>,
+}
+
+/// How many people have played some of a system's games so far.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+pub struct Counts {
+    pub players: HashMap<u32, u32>,
+    /// The page to go on with after an interruption, or None when all are in.
+    pub next: Option<u32>,
+    /// How many games this round has found. The counts of the round before stay until then.
+    found: usize,
 }
 
 /// The player's own account.
@@ -374,17 +386,56 @@ impl Net {
         if let Some(games) = store.cached(&file, 7 * DAY) {
             return Ok(games);
         }
-        let id = console.to_string();
-        let args = [("filter[systemId]", id.as_str()), ("sort", "-playersTotal"), ("page[size]", "100")];
-        let value = self.ra_v2("games", key, &args)?;
-        let games: Vec<Played> = value["data"]
-            .as_array()
-            .context("RetroAchievements sent an answer the app doesn't understand")?
-            .iter()
-            .filter_map(parse_played)
-            .collect();
+        let games = self.by_players(console, 1, key)?;
         store.put(&file, &games)?;
         Ok(games)
+    }
+
+    /// 100 of a system's games, those with the most players first.
+    fn by_players(&self, console: u32, page: u32, key: &str) -> Result<Vec<Played>> {
+        let (id, number) = (console.to_string(), page.to_string());
+        let mut args = vec![("filter[systemId]", id.as_str()), ("sort", "-playersTotal"), ("page[size]", "100")];
+        if page > 1 {
+            args.push(("page[number]", &number));
+        }
+        let value = self.ra_v2("games", key, &args)?;
+        let games = value["data"].as_array().context("RetroAchievements sent an answer the app doesn't understand")?;
+        Ok(games.iter().filter_map(parse_played).collect())
+    }
+
+    /// How many people have played each of these games of a system, as far as that is known.
+    /// This reads the system's list page by page, once in 30 days, and only until every wanted
+    /// game was in it. Without a key it only looks at what is already here.
+    pub fn players(&self, store: &Store, console: u32, key: Option<&str>, wanted: &HashSet<u32>) -> Counts {
+        let file = format!("players-{console}");
+        let mut now = store.cached::<Counts>(&file, 30 * DAY).unwrap_or_else(|| Counts {
+            next: Some(1),
+            found: 0,
+            ..store.cached(&file, u64::MAX).unwrap_or_default()
+        });
+        if wanted.is_empty() {
+            now.next = None;
+        }
+        let mut first = None;
+        while let (Some(page), Some(key)) = (now.next, key) {
+            let games = if page == 1 { self.most_played(store, console, key) } else { self.by_players(console, page, key) };
+            // What is in so far is worth showing. The rest follows the next time.
+            let Ok(games) = games else { break };
+            // The same page again means that there are no others.
+            let repeated = first.is_some() && first == games.first().map(|g| g.id);
+            first = games.first().map(|g| g.id);
+            if !repeated {
+                for g in games.iter().filter(|g| wanted.contains(&g.id)) {
+                    now.players.extend(g.players.map(|n| (g.id, n)));
+                    now.found += 1;
+                }
+            }
+            // After the first game without players, all others have none.
+            let more = !repeated && games.len() == 100 && games.last().is_some_and(|g| g.players > Some(0));
+            now.next = (more && page < MAX_PAGES && now.found < wanted.len()).then_some(page + 1);
+            let _ = store.put(&file, &now);
+        }
+        now
     }
 
     pub fn most_played_cached(&self, store: &Store, console: u32) -> Option<Vec<Played>> {

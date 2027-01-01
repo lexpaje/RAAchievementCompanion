@@ -21,7 +21,9 @@ const views: [View, string][] = [["games", "Games"], ["discover", "Discover"], [
 
 export function App() {
   const [state, setState] = useState<Snapshot | null>(null);
-  const [offers, setOffers] = useState<Offer[] | null>(null);
+  const [offered, setOffers] = useState<Offer[] | null>(null);
+  /** How many people have played each hack, by its RetroAchievements game. */
+  const [players, setPlayers] = useState<Record<number, number>>({});
   const [view, setView] = useState<View>("games");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
@@ -125,12 +127,35 @@ export function App() {
   const card = (hand && cards[handhelds!.indexOf(hand)]) || null;
   const flow = useFlow({ hand, card, onChange: change, onSelect: setSelected });
   const games = state?.games ?? [];
+  const offers = useMemo(
+    () => offered?.map((o) => (o.kind === "hack" && players[o.game_id] !== undefined ? { ...o, players: players[o.game_id] } : o)) ?? null,
+    [offered, players],
+  );
   const info = useMemo(() => look(games, offers), [games, offers]);
   const scores = useMemo(() => new Map(mine?.games.map((g) => [g.game_id, g])), [mine]);
   const owned = useMemo(() => {
     const there = new Set(games.map((g) => g.system));
     return (state?.systems ?? []).filter((s) => there.has(s.id));
   }, [games, state?.systems]);
+  // The first time this takes a while, so it goes one system at a time, those with the user's games first.
+  useEffect(() => {
+    if (!offered || !hasKey || scanning) return;
+    let live = true;
+    (async () => {
+      const hacks = offered.filter((o) => o.kind === "hack");
+      let ask = true;
+      for (const s of new Set([...owned.map((s) => s.id), ...hacks.map((o) => o.system)])) {
+        const ids = [...new Set(hacks.filter((o) => o.system === s).map((o) => o.game_id))];
+        if (!ids.length) continue;
+        const now = await api.players(s, ids, ask);
+        if (!live) return;
+        // After a failure, show what is known and don't ask for more.
+        ask &&= now.next === null;
+        setPlayers((old) => ({ ...old, ...now.players }));
+      }
+    })().catch(() => {});
+    return () => void (live = false);
+  }, [offered, hasKey, scanning]);
   const onHand = useMemo(() => new Set(hand ? state?.sent[hand.name] : []), [state?.sent, hand?.name]);
   useKeys({ b: () => (setOpen(false), leavePage()) }, open, true);
 

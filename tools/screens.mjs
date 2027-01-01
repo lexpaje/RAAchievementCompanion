@@ -108,7 +108,9 @@ function fakeBackend({ data, first, here }) {
   const commands = {
     "plugin:event|listen": ({ handler }) => (progress.push(handler), handler),
     start: snapshot, scan_games: snapshot, stop: () => null,
-    offers: () => data.offers, popular_games: () => data.popular, find_emulators: () => data.emulators, connected: () => ["F:\\", null],
+    offers: () => data.offers, popular_games: () => data.popular,
+    // As with a new account, the counts arrive one system after the other.
+    players: async ({ games }) => (await wait(50), { next: null, players: Object.fromEntries(games.filter((g) => g % 7).map((g) => [g, Math.round(48000 / (1 + (g % 90)))])) }), find_emulators: () => data.emulators, connected: () => ["F:\\", null],
     drives: () => [{ path: "F:\\", name: "SD CARD", total: 256e9, free: 101e9, removable: true }],
     unreadable_cards: () => data.blocked ?? [], card_layout: () => null,
     achievements: () => ({ points: 1200, softcore_points: 40, recent: list(1, 5).slice(0, 5).map((a) => ({ ...a, game_id: 1, game_title: "Amber Trail" })), games: data.games.filter((g) => g.game_id && g.status === "achievements")

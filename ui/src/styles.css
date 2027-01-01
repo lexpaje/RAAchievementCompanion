@@ -3099,6 +3099,9 @@ nav > .k {
 .popu .ach.dn {
   text-align: right;
 }
+.disc .ach.dn small {
+  display: block;
+}
 .tall.popp .pb {
   margin-top: 16px;
 }

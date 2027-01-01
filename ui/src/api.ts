@@ -49,6 +49,8 @@ export interface Offer {
   points: number;
   icon: string | null;
   file: string;
+  /** Hacks only: everyone who has played it so far, where that is known. */
+  players?: number;
 }
 
 /** A game many people play. */
@@ -210,6 +212,9 @@ export const api = {
   scan: (fresh: boolean) => invoke<Snapshot>("scan_games", { fresh }),
   /** Everything that can be patched, or null while that isn't known. */
   offers: () => invoke<Offer[] | null>("offers"),
+  /** How many people have played these games. `next` is null once all are in. */
+  players: (system: string, games: number[], ask: boolean) =>
+    invoke<{ players: Record<number, number>; next: number | null }>("players", { system, games, ask }),
   popular: () => invoke<Popular | null>("popular_games"),
   removeCopy: (id: string, handheld: string | null, card: string | null) =>
     invoke<Snapshot>("remove_copy", { id, handheld, card }),
