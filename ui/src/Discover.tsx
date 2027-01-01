@@ -9,7 +9,7 @@ import { ChooseHand, Next, Strip } from "./GamePage";
 import { Pop, type Panel } from "./Games";
 import { Console, Go, Head, Held, I, Icon, Kv, Line, ListHints, Opt, Page, Recommended, Sq } from "./kit";
 import { List } from "./List";
-import { byTitle, fullName, kindOrder, kinds, kindSays, kindsMany, ownKinds, plain, systemName } from "./model";
+import { byTitle, fullName, kindOrder, kinds, kindSays, kindsMany, needless, ownKinds, plain, systemName } from "./model";
 
 /** Whether it can be made now. */
 type State = "rec" | "can" | "did" | "no";
@@ -52,6 +52,7 @@ export function Discover({ band }: { band: ReactNode }) {
         const copy = copies.get(offer.file) ?? null;
         return { offer, from, copy, state: copy ? "did" : !from ? "no" : offer.kind === "improvement" ? "rec" : "can" };
       })
+      .filter((h) => h.copy || !needless(h.offer, h.from))
       .sort((a, b) => kindOrder.indexOf(a.offer.kind) - kindOrder.indexOf(b.offer.kind) || byTitle(fullName(a.offer), fullName(b.offer)));
   }, [offers, state.games, info]);
   const rows = useMemo(() => {

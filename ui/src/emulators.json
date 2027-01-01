@@ -1,6 +1,7 @@
 {
   "source": "https://docs.retroachievements.org/general/emulator-support-and-issues",
   "checked": "2026-12-31",
+  "loads_subsets": "RetroArch 1.22.1",
   "emulators": {
     "RetroArch": { "url": "https://www.retroarch.com/", "runs": ["windows", "android", "linux"], "android": ["com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"], "hardcore": true },
     "ARMSX2": { "url": "https://armsx2.net/", "runs": ["android"], "android": ["come.nanodata.armsx2", "com.armsx2", "com.armsx2.nightly"], "hardcore": true },
@@ -24,6 +25,10 @@
     "SkyEmu": { "url": "https://retroachievements.org/downloads", "runs": ["windows", "android"], "android": ["com.sky.SkyEmu"], "hardcore": true },
     "WatermelonDS": { "url": "https://retroachievements.org/downloads", "runs": ["android"], "android": ["me.magnum.melondualds"], "hardcore": null },
     "Yaba Sanshiro": { "url": "https://www.yabasanshiro.com/", "runs": ["android"], "android": ["org.devmiyax.yabasanshioro2", "org.devmiyax.yabasanshioro2.pro"], "hardcore": true }
+  },
+  "two_screens": {
+    "PokéDaisy": { "url": "https://pokedaisy.com/", "about": "Pokémon games", "systems": ["gb", "gbc", "gba", "nds"] },
+    "GBA DS": { "url": "https://github.com/kyannon/gba-ds", "about": "For Android and Linux", "systems": ["gb", "gbc", "gba"] }
   },
   "systems": {
     "nes": { "core": "FCEUmm", "others": ["RANes"] },

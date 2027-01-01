@@ -4,6 +4,7 @@ import { api, count, day, size, type Achievement, type Game, type Kind, type Off
 import { useAchievements, useApp } from "./context";
 import { device, refocus, usePageLook, type Hint } from "./device";
 import { EmulatorsFor, PlayRow } from "./Emulators";
+import list from "./emulators.json";
 import { FlowPage, sentence } from "./flow";
 import type { Panel } from "./Games";
 import { Badge, Bar, Cells, Console, Cup, Fold, Go, Head, Held, I, Icon, Kv, Line, Opt, Page, Recommended, Sq } from "./kit";
@@ -128,7 +129,7 @@ const gives = (g: Game, o: Offer) =>
   o.kind === "hack"
     ? [count(o.achievements, "new achievement"), ...(o.players === undefined ? [] : [count(o.players, "player")])].join(", ")
     : o.kind === "subset"
-      ? count(o.achievements, "extra achievement")
+      ? `${count(o.achievements, "extra achievement")}${o.included === "challenge" && g.status !== "other_version" ? ", off until turned on at RetroAchievements" : ""}`
       : g.status === "other_version"
         ? count(o.achievements, "achievement")
         : `${o.game_id === g.game_id && o.achievements === g.achievements ? "Same " : ""}${count(o.achievements, "achievement")}`;
@@ -139,7 +140,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
   const { state, scores, hand, flow, isOn } = app;
   const look = usePageLook();
   const info = app.info.get(g.id)!;
-  const { offers } = info;
+  const { offers, included } = info;
   const score = scoreOf(g, scores);
   const heals = cure(g, info);
   const all = useAchievements(g.made_from || g.game_id ? g.game_id : null, score?.earned ?? 0);
@@ -150,7 +151,8 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
   const [every, setEvery] = useState<Kind[]>([]);
   /** The kinds that were opened or closed by hand. */
   const [folds, setFolds] = useState<Partial<Record<Kind, boolean>>>({});
-  const pick = offers.find((o) => o.file === picked) ?? null;
+  const pick = [...offers, ...included].find((o) => o.file === picked) ?? null;
+  const [older, setOlder] = useState(false);
   const made = pick && info.copies.find((c) => c.offer === pick.file);
   const sends = !device;
   const wideNow = !look.solo && !!device;
@@ -301,7 +303,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
         {sendIt}
       </>
     );
-  } else if (offers.length) {
+  } else if (offers.length || included.length) {
     const version = (o: Offer, alone: boolean) => {
       const there = info.copies.find((c) => c.offer === o.file);
       return (
@@ -331,7 +333,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
     const group = (k: Kind) => {
       const mine = offers.filter((o) => o.kind === k);
       const left = mine.filter((o) => info.left.includes(o)).length;
-      const open = folds[k] ?? (of.length === 1 || k === first || k === pick?.kind);
+      const open = folds[k] ?? (of.length === 1 || k === first || (k === pick?.kind && !included.includes(pick)));
       // The chosen one stays in sight, however long the list is.
       const some = every.includes(k) ? mine : mine.filter((o, i) => i < SOME || o === pick);
       return (
@@ -342,7 +344,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
           mark={<Sq k={left ? "can" : "did"} kind={k} />}
           title={k === "other" && of.length > 1 ? "Other patches" : kindsMany[k]}
           tag={k === "improvement" && left > 0 && <Recommended />}
-          sub={!open && pick?.kind === k && `Chosen: ${pick.name}`}
+          sub={!open && pick?.kind === k && !included.includes(pick) && `Chosen: ${pick.name}`}
           side={left < mine.length ? `${mine.length - left} of ${mine.length} made` : mine.length.toLocaleString()}
         >
           {some.map((o) => version(o, false))}
@@ -353,7 +355,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
     body = (
       <>
         <h2>
-          Choose a version <span>{count(offers.length, "patch", "patches")}</span>
+          Choose a version {offers.length > 0 && <span>{count(offers.length, "patch", "patches")}</span>}
         </h2>
         {sends ? (
           <Opt
@@ -373,6 +375,20 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
           </div>
         )}
         {offers.length === 1 ? version(offers[0], true) : of.map(group)}
+        {included.length > 0 && (
+          <Fold
+            open={older}
+            onToggle={() => setOlder(!older)}
+            mark={<Sq k="no" />}
+            title="Subsets that need no patch"
+            sub={!older && pick && included.includes(pick) && `Chosen: ${pick.name}`}
+            side={included.length.toLocaleString()}
+          >
+            <p className="tip">{list.loads_subsets} and newer load these with your original. Patch a copy only for an older version or another emulator.</p>
+            {included.map((o) => version(o, false))}
+          </Fold>
+        )}
+        {!offers.length && <Next all={score ? all : []} n={look.wide ? 8 : 4} finished={!!score?.done} />}
         {!pick && <FileFacts game={g} />}
       </>
     );

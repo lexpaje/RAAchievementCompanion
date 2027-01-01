@@ -6,7 +6,7 @@ use crate::store::Store;
 use anyhow::{bail, ensure, Context, Result};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -54,6 +54,14 @@ pub struct RaHash {
     pub md5: String,
     pub name: String,
     pub patch_url: Option<String>,
+}
+
+/// An achievement set that belongs to a game.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct GameSet {
+    pub title: String,
+    /// RetroAchievements' own word for it, such as "core", "bonus" or "specialty".
+    pub kind: String,
 }
 
 /// How many people have played some of a system's games so far.
@@ -438,6 +446,26 @@ impl Net {
         now
     }
 
+    /// The achievement sets of these games of a system, by game. Asked for once a week, 100 games at a time.
+    pub fn game_sets(&self, store: &Store, console: u32, games: &BTreeSet<u32>, key: &str, fresh: bool) -> Result<HashMap<u32, Vec<GameSet>>> {
+        let file = format!("game-sets-{console}");
+        if let Some(sets) = store.cached(&file, if fresh { DAY } else { 7 * DAY }) {
+            return Ok(sets);
+        }
+        let mut sets = HashMap::new();
+        let ids: Vec<String> = games.iter().map(u32::to_string).collect();
+        for some in ids.chunks(100) {
+            let args = [("filter[id]", &*some.join(",")), ("include", "achievementSets"), ("page[size]", "100")];
+            sets.extend(parse_game_sets(&self.ra_v2("games", key, &args)?)?);
+        }
+        store.put(&file, &sets)?;
+        Ok(sets)
+    }
+
+    pub fn game_sets_cached(&self, store: &Store, console: u32) -> Option<HashMap<u32, Vec<GameSet>>> {
+        store.cached(&format!("game-sets-{console}"), u64::MAX)
+    }
+
     pub fn most_played_cached(&self, store: &Store, console: u32) -> Option<Vec<Played>> {
         store.cached(&format!("most-played-{console}"), u64::MAX)
     }
@@ -659,6 +687,36 @@ fn parse_played(v: &Value) -> Option<Played> {
         achievements: number(&a["achievementsPublished"]).unwrap_or(0),
         points: number(&a["pointsTotal"]).unwrap_or(0),
     })
+}
+
+/// Each game names its sets by id; the sets themselves are in a list beside the games.
+fn parse_game_sets(v: &Value) -> Result<HashMap<u32, Vec<GameSet>>> {
+    let games = v["data"].as_array().context("RetroAchievements sent an answer the app doesn't understand")?;
+    let sets: HashMap<&str, &Value> = v["included"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter(|s| s["type"] == "achievement-sets")
+        .filter_map(|s| Some((s["id"].as_str()?, &s["attributes"])))
+        .collect();
+    let set = |id: &Value, game: u32| {
+        let set = sets.get(id.as_str()?)?;
+        let types = set["types"].as_array()?;
+        // A set that two games share is listed once, with the type it has for one of them.
+        let own = types.iter().find(|t| number(&t["gameId"]) == Some(game)).or(types.first())?;
+        Some(GameSet {
+            title: text(&set["title"]),
+            kind: own["type"].as_str()?.to_string(),
+        })
+    };
+    Ok(games
+        .iter()
+        .filter_map(|g| {
+            let id = number(&g["id"])?;
+            let all = g["relationships"]["achievementSets"]["data"].as_array()?;
+            Some((id, all.iter().filter_map(|s| set(&s["id"], id)).collect()))
+        })
+        .collect())
 }
 
 fn text(v: &Value) -> String {

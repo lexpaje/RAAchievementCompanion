@@ -11,6 +11,7 @@ import { cardSays } from "./GamePage";
 import { Go, Held, I, Kv, Line, ListHints, Opt, Page } from "./kit";
 import { useKeyForm } from "./KeyForm";
 import { List } from "./List";
+import { Report } from "./Report";
 import { short, UpdatesPage } from "./updates";
 
 interface Row {
@@ -49,6 +50,7 @@ export function SettingsPage({ onSelect }: { onSelect: (s: Setting) => void }) {
       name: "Updates",
       what: updates.found ? `Tassei ${short(updates.found.version)} is available` : updates.found === null ? "There is no newer version" : "Not checked yet",
     },
+    { id: "report", name: "Report a problem", what: "With a form on GitHub" },
     { id: "about", name: "About", what: `Version ${short(state.version)}, credits and licences` },
   ];
   const at = rows.find((r) => r.id === setting) ?? rows[0];
@@ -115,6 +117,8 @@ function One({ id }: { id: Setting }) {
       return <EmulatorsPage onBack={back} />;
     case "updates":
       return <UpdatesPage onBack={back} />;
+    case "report":
+      return <Report onBack={back} />;
     case "about":
       return <About onBack={back} />;
     case "account":

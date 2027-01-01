@@ -32,7 +32,9 @@ Patches are made by fans and come from RetroAchievements' collection. Tassei gro
 | Translation | The original game in another language. |
 | Subset | Extra achievements for the original game. |
 
-**Discover** lists them all, those for your own games first. You need the original game to use a patch.
+Some subsets need no patch: RetroArch 1.22.1 and newer load them with the original game. Tassei leaves those out of Discover and lists them separately on the game's page, for older or other emulators.
+
+**Discover** lists the rest, those for your own games first. You need the original game to use a patch.
 
 ![Discover: patches for the games in your folder, with the achievements of the chosen one](docs/images/discover.png)
 
@@ -87,9 +89,10 @@ RetroArch covers most systems. PS2, GameCube and Wii need their own emulator.
 
 The app lists the emulators for the other systems. Checked December 31, 2026 against RetroAchievements' [emulator list](https://docs.retroachievements.org/general/emulator-support-and-issues), which may have changed since.
 
-- **Hardcore and softcore:** hardcore turns off cheats, rewind and loading save states. Softcore allows them and still earns achievements.
-- **Updates:** keep your emulator up to date. Achievements from an outdated one may count as softcore only.
+- **Hardcore and casual:** hardcore turns off cheats, rewind and loading save states. Casual allows them and still earns achievements. It used to be called softcore, and some emulators may still use that word.
+- **Updates:** keep your emulator up to date. Achievements from an outdated one may count as casual only.
 - **Dolphin:** turn off "Enable Dual Core", or achievements won't count.
+- **Two screens:** the app links to [PokéDaisy](https://pokedaisy.com/) and [GBA DS](https://github.com/kyannon/gba-ds), which use a handheld's second screen. They are not on RetroAchievements' list.
 
 ## How it works
 
