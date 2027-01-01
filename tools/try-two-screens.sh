@@ -96,7 +96,9 @@ keys BUTTON_A; shot 12-in-the-page
 keys BUTTON_B BUTTON_R1 BUTTON_R1 BUTTON_R1 BUTTON_R1; see "ROM folder"; see "Second screen"; shot 13-settings
 # Home, and back again: the same window returns.
 adb shell input keyevent HOME; sleep 3; shot 14-home
-start; sleep 3; there "Lists"; shot 15-back
+start; sleep 3; there "Lists"; see "ROM folder"
+grep -q 'text="Back"' "$out/ui.xml" && bad "the focus stays in the list"
+shot 15-back
 # The second screen is switched off and on.
 adb shell settings put global overlay_display_devices '""'; sleep 4
 adb shell settings delete global overlay_display_devices; sleep 2; see "ROM folder"; shot 16-one-screen

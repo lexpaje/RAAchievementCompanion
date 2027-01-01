@@ -243,8 +243,9 @@ object Second {
       opened.settings.setSupportZoom(false)
       opened.settings.cacheMode = WebSettings.LOAD_NO_CACHE
       opened.isVerticalScrollBarEnabled = false
-      opened.isFocusable = true
-      opened.isFocusableInTouchMode = true
+      // With Android's focus, its first button would be chosen whenever it is shown again. The page keeps its own.
+      opened.isFocusable = false
+      opened.isFocusableInTouchMode = false
       opened.setBackgroundColor(INK)
       opened.webViewClient = Files(from)
       opened.webChromeClient = this
