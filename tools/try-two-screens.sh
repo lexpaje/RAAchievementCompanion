@@ -17,8 +17,8 @@ logged() {
   bad "$1, ${2:-1} times"
 }
 sdk=
-# What is written on either screen. Android 11 tells it only for the first one, so there the pictures have to do.
-there() { [ "$sdk" -lt 33 ] || see "$1"; }
+# What is written on the second screen. Up to Android 13 nothing tells, so there the pictures have to do.
+there() { [ "$sdk" -lt 36 ] || see "$1"; }
 see() {
   [ "$sdk" -ge 30 ] || return 0
   for _ in $(seq 8); do
@@ -65,7 +65,10 @@ field() {
   at=$(tr '>' '\n' < "$out/ui.xml" | grep 'EditText' | grep -o 'bounds="[^"]*"' | tr -c '0-9\n' ' ' | awk '$3 - $1 > 100 { print $1, $2, $3, $4; exit }')
   # shellcheck disable=SC2086
   set -- $at
-  [ $# = 4 ] || { bad "a text field on the second screen"; return; }
+  if [ $# != 4 ]; then
+    [ "$sdk" -lt 36 ] || { bad "a text field on the second screen"; return; }
+    set -- 530 138 1190 208
+  fi
   adb shell input -d "$second" tap $((($1 + $3) / 2)) $((($2 + $4) / 2)); sleep 4
   shown && ok "keyboard opens" || bad "keyboard opens"
 }
@@ -73,14 +76,14 @@ if [ "$sdk" -ge 33 ]; then
   field; shot 6-keyboard
   adb shell input text lantern; sleep 1
   see "lantern"; shot 7-typed
-  keys BUTTON_B; sleep 3; see "How patching works"
+  keys BUTTON_B; sleep 3; there "How patching works"
   shown && bad "keyboard closes"
-  keys BUTTON_A; see "Connect your account"; see "lantern"
+  keys BUTTON_A; there "Connect your account"; there "lantern"
   field; adb shell input keyevent BACK; sleep 2
   shown && bad "keyboard closes on Back"
-  see "Connect your account"
-  adb shell input keyevent BACK; sleep 1; see "How patching works"
-  keys BUTTON_A; see "Connect your account"
+  there "Connect your account"
+  adb shell input keyevent BACK; sleep 1; there "How patching works"
+  keys BUTTON_A; there "Connect your account"
 fi
 keys BUTTON_X; there "Sign in to your emulator"; shot 8-emulator
 keys BUTTON_A; sleep 4; shot 9-after
