@@ -55,6 +55,8 @@ export function useUpdates(): Updates {
   }, []);
 
   const check = () => {
+    // The button stays pressable, because a handheld's focus would leave a disabled one.
+    if (checking) return;
     setChecking(true);
     setProblem(null);
     api
@@ -122,8 +124,8 @@ export function UpdatesPage({ onBack }: { onBack: () => void }) {
         </>
       )}
       {found === null && !problem && <Kv k="There is no newer version" />}
-      {!getting && (
-        <Line disabled={checking} onClick={updates.check}>
+      {!found && (
+        <Line onClick={updates.check}>
           {checking ? "Checking…" : "Check for updates"}
         </Line>
       )}

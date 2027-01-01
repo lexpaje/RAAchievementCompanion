@@ -102,12 +102,11 @@ cp "$apk" "$updates/good.apk"
 release other.apk
 keys DPAD_DOWN DPAD_DOWN DPAD_DOWN BUTTON_A; see "You have Tassei"
 keys BUTTON_A; see "Update to 9.9.9"; shot 16-update
-keys DPAD_DOWN BUTTON_A; see "signed with another key"; shot 17-other-key
+keys BUTTON_A; see "signed with another key"; shot 17-other-key
 release good.apk
-keys DPAD_UP BUTTON_A; sleep 2
 installed() { adb shell dumpsys package $app | grep -m1 lastUpdateTime; }
 before=$(installed)
-keys DPAD_DOWN BUTTON_A; sleep 6
+keys BUTTON_A; sleep 6
 adb shell uiautomator dump /sdcard/ui.xml > /dev/null 2>&1; adb exec-out cat /sdcard/ui.xml > "$out/ui.xml"
 shot 18-android-asks
 tap Update || tap UPDATE || tap Install || tap INSTALL

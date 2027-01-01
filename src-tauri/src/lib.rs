@@ -568,7 +568,10 @@ async fn find_update(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) -
 async fn get_update(window: AppHandle, app: State<'_, Arc<App>>) -> Reply<PathBuf> {
     work(&app, move |app| {
         let _guard = begin(&app.update)?;
-        let update = updates::find(&app.net, &app.store, updates::VERSION, updates::FILE, false)?
+        // What was found earlier can have been replaced in the meantime.
+        let find = |fresh| updates::find(&app.net, &app.store, updates::VERSION, updates::FILE, fresh);
+        let update = find(true)
+            .or_else(|_| find(false))?
             .context("You already have the newest version")?;
         let file = update_file(&window)?;
         tracked(&window, &app.update, "update", |job| {

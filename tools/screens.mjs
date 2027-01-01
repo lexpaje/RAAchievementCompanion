@@ -105,7 +105,7 @@ function fakeBackend({ data, first, here }) {
     rom_folders: () => [{ root: "/storage/1A2B-3C4D/ROMs", systems: 8 }],
     subfolders: ({ path }) => ["Download", "Music", "ROMs"].map((n) => `${path}/${n}`),
     save_settings: () => null,
-    find_update: () => window.__newer ?? null,
+    find_update: async () => (await wait(150), window.__newer ?? null),
     get_update: async () => {
       emit({ task: "update", done: 0, total: 1 }), await wait(200), emit({ task: "update", done: 60, total: 100 }), await wait(700);
       if (!here) throw "The download is damaged. Try again";
@@ -172,7 +172,7 @@ const release = async (page, back = true) => {
     window.__newer = { version: "0.2.0", size: 27e6, page: "https://github.com/lexpaje/Tassei/releases/tag/v0.2.0" };
     if (back) dispatchEvent(new Event("focus"));
   }, back);
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(400);
 };
 
 /** Text that shows on top of a progress bar. */
@@ -472,10 +472,14 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await release(page, false);
   // The same buttons as in tools/try-on-android.sh.
   await pad("a");
-  await page.waitForTimeout(200);
+  await page.waitForTimeout(700);
   await shot("50-update");
   await see("Android asks you before");
-  await pad("down", "a");
+  await pad("a");
+  await page.waitForTimeout(1300);
+  await see("signed with another key");
+  // Again, with the same button.
+  await pad("a");
   await page.waitForTimeout(1300);
   await shot("51-signature");
   await see("signed with another key");
