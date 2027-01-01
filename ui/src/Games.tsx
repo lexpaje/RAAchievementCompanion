@@ -149,6 +149,12 @@ export function Games({ band }: { band: ReactNode }) {
     enterPage();
   };
   const clear = () => (setText(""), setSystem(""), show("all"), setSearching(false));
+  // A filter or a search can hide the game that is asked for, such as a copy that was just made.
+  useEffect(() => {
+    if (!app.sought || shown.some((r) => idOf(r) === app.sought!.id)) return;
+    clear();
+    if (sort === "near") setSort("patch");
+  }, [app.sought]);
   const jump = (by: 1 | -1) => {
     const all = shown.filter((r) => "game" in r) as { game: Game }[];
     let i = all.findIndex((r) => r.game.id === chosen?.id);

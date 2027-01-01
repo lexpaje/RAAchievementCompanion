@@ -42,6 +42,8 @@ export interface App {
   setting: Setting;
   selected: string | null;
   select: (id: string) => void;
+  /** The game that showGame was last asked for. */
+  sought: { id: string } | null;
   /** Goes to a game, whatever is on the screen now. */
   showGame: (id: string) => void;
   startIntro: () => void;

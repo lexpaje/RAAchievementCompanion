@@ -1,4 +1,5 @@
 import { listen } from "@tauri-apps/api/event";
+import { revealItemInDir } from "@tauri-apps/plugin-opener";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, count, type Game, type Handheld, type Offer, type Progress, type Report, type Snapshot } from "./api";
 import { device, enterPage, refocus, useKeys } from "./device";
@@ -204,6 +205,7 @@ function Tree({ of: f, first, second }: { of: Flow; first: string; second: strin
 export function FlowPage({ flow: f }: { flow: Flow }) {
   const { state, flow, hand, emus, showGame, scan } = useApp();
   const { sends } = f;
+  const [noFolder, setNoFolder] = useState(false);
   const name = hand?.name ?? "";
   const single = !!f.offer || f.ids.length === 1;
   const what = single ? f.title : count(f.ids.length, "game");
@@ -347,7 +349,7 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
   const system = f.offer?.system ?? f.system;
   const emulator = system && (sends ? emusFor(system, "android")[0] : (bestEmulator(emus.all, system) ?? emusFor(system)[0]));
   const folder = f.report?.folder;
-  const file = f.made && state.games.find((g) => g.id === f.made)?.file;
+  const copy = f.made ? state.games.find((g) => g.id === f.made) : undefined;
   return page(
     <div className="okh">
       <Sq k="did" />
@@ -372,7 +374,8 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
         {sends && "You can take the card out now. "}
         {single && emulator && `Play it in ${emulator}${sends ? ` on ${name}` : ""}, signed in to RetroAchievements.`}
       </p>
-      {file && <p className="tip">{file} is in the same folder as your original.</p>}
+      {copy && <p className="tip">{copy.file} is in the same folder as your original.</p>}
+      {noFolder && <p className="tip" role="alert">Windows couldn't open the folder. Check that the copy is still there.</p>}
       {f.offer && !sends && !device && hand && <p className="tip">To play it on {name}, open your new copy and send it.</p>}
       {f.offer && (
         <div className="score">
@@ -381,9 +384,16 @@ export function FlowPage({ flow: f }: { flow: Flow }) {
         </div>
       )}
     </>,
-    <Go look="ink" onClick={finish}>
-      {f.offer ? "Show my new copy" : "Back to my games"}
-    </Go>,
+    <>
+      <Go look="ink" onClick={finish}>
+        {f.offer ? "Show my new copy" : "Back to my games"}
+      </Go>
+      {copy && !device && (
+        <Line className="lone ctr" onClick={() => revealItemInDir(copy.path).then(() => setNoFolder(false), () => setNoFolder(true))}>
+          Open its folder
+        </Line>
+      )}
+    </>,
     [["A", ""], ["B", "Close"]],
   );
 }
