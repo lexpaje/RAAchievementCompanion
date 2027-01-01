@@ -90,6 +90,7 @@ The app lists the emulators for the other systems. Checked December 31, 2026 aga
 - **Hardcore and casual:** hardcore turns off cheats, rewind and loading save states. Casual allows them and still earns achievements. It used to be called softcore, and some emulators may still use that word.
 - **Updates:** keep your emulator up to date. Achievements from an outdated one may count as casual only.
 - **Dolphin:** turn off "Enable Dual Core", or achievements won't count.
+- **Two screens:** the app links to [PokéDaisy](https://pokedaisy.com/) and [GBA DS](https://github.com/kyannon/gba-ds), which use a handheld's second screen. They are not on RetroAchievements' list.
 
 ## How it works
 
