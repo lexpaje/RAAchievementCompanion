@@ -184,6 +184,39 @@ export function Opt(props: {
     </button>
   );
 }
+/** A heading that opens and closes what is under it. */
+export function Fold(props: { open: boolean; onToggle: () => void; mark: ReactNode; title: string; tag?: ReactNode; sub?: ReactNode; side: string; children: ReactNode }) {
+  const box = useRef<HTMLDivElement>(null);
+  const toggle = () => {
+    props.onToggle();
+    if (props.open) return;
+    // Show what just opened, but never push its heading out of sight.
+    setTimeout(() => {
+      const e = box.current;
+      const room = e?.closest(".pb")?.clientHeight ?? 0;
+      e?.scrollIntoView({ block: e.offsetHeight > room ? "start" : "nearest" });
+    }, 60);
+  };
+  return (
+    <div className="fold" ref={box}>
+      <button type="button" className="fh" aria-expanded={props.open} onClick={toggle}>
+        <Cells>
+          <I n={props.open ? "down" : "next"} />
+          <span>
+            <b>
+              {props.mark}
+              {props.title}
+              {props.tag}
+            </b>
+            {props.sub && <small>{props.sub}</small>}
+          </span>
+          <small className="sd">{props.side}</small>
+        </Cells>
+      </button>
+      {props.open && props.children}
+    </div>
+  );
+}
 export const Kv = ({ k, children }: { k: ReactNode; children?: ReactNode }) => (
   <div className="kv">
     <span>{k}</span>

@@ -1,13 +1,13 @@
 import { openUrl } from "@tauri-apps/plugin-opener";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { api, count, day, size, type Achievement, type Game, type Offer, type Plan } from "./api";
+import { api, count, day, size, type Achievement, type Game, type Kind, type Offer, type Plan } from "./api";
 import { useAchievements, useApp } from "./context";
 import { device, refocus, usePageLook, type Hint } from "./device";
 import { EmulatorsFor, PlayRow } from "./Emulators";
 import { FlowPage, sentence } from "./flow";
 import type { Panel } from "./Games";
-import { Badge, Bar, Cells, Console, Cup, Go, Head, Held, I, Icon, Kv, Line, Opt, Page, Recommended, Sq } from "./kit";
-import { cure, kinds, region, scoreOf, systemName, type Score } from "./model";
+import { Badge, Bar, Cells, Console, Cup, Fold, Go, Head, Held, I, Icon, Kv, Line, Opt, Page, Recommended, Sq } from "./kit";
+import { cure, kinds, kindsIn, kindsMany, region, scoreOf, systemName, type Score } from "./model";
 
 /** Versions of one kind shown before the rest is only counted. Some games have hundreds of hacks. */
 const SOME = 12;
@@ -33,7 +33,7 @@ export function GamePage(props: { game: Game | null; panel: Panel; onPanel: (p: 
   if (panel === "emu") return <EmulatorsFor system={state.systems.find((s) => s.id === g.system)!} onBack={onBack} />;
   if (panel === "hand") return <ChooseHand onBack={onBack} />;
   if (panel === "remove") return <Remove game={g} onBack={onBack} />;
-  return <Main game={g} onPanel={props.onPanel} picked={picked === undefined ? usual : picked} setPicked={setPicked} />;
+  return <Main game={g} onPanel={props.onPanel} usual={usual} picked={picked === undefined ? usual : picked} setPicked={setPicked} />;
 }
 
 /** The next achievements to earn, or the last ones earned. */
@@ -133,8 +133,8 @@ const gives = (g: Game, o: Offer) =>
         ? count(o.achievements, "achievement")
         : `${o.game_id === g.game_id && o.achievements === g.achievements ? "Same " : ""}${count(o.achievements, "achievement")}`;
 
-function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string | null; setPicked: (file: string | null) => void }) {
-  const { game: g, onPanel, picked, setPicked } = props;
+function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | null; picked: string | null; setPicked: (file: string | null) => void }) {
+  const { game: g, onPanel, usual, picked, setPicked } = props;
   const app = useApp();
   const { state, scores, hand, flow, isOn } = app;
   const look = usePageLook();
@@ -146,7 +146,10 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
   const copy = !!g.made_from;
   const original = copy ? state.games.find((o) => o.id === g.original) : undefined;
   const kind = g.offer && app.offers?.find((o) => o.file === g.offer)?.kind;
-  const [every, setEvery] = useState(false);
+  /** The kinds whose long list is shown in full. */
+  const [every, setEvery] = useState<Kind[]>([]);
+  /** The kinds that were opened or closed by hand. */
+  const [folds, setFolds] = useState<Partial<Record<Kind, boolean>>>({});
   const pick = offers.find((o) => o.file === picked) ?? null;
   const made = pick && info.copies.find((c) => c.offer === pick.file);
   const sends = !device;
@@ -299,8 +302,54 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
       </>
     );
   } else if (offers.length) {
-    // The chosen one stays in sight, however long the list is.
-    const some = every ? offers : offers.filter((o, i) => !offers[i - SOME] || offers[i - SOME].kind !== o.kind || o === pick);
+    const version = (o: Offer, alone: boolean) => {
+      const there = info.copies.find((c) => c.offer === o.file);
+      return (
+        <Opt
+          key={o.file}
+          on={o === pick}
+          go={!!device}
+          title={
+            alone ? (
+              <>
+                {o.kind === "improvement" && !there && <Recommended />}
+                <Sq k={there ? "did" : "can"} kind={o.kind} />
+                <em>{kinds[o.kind]}</em> {o.name}
+              </>
+            ) : (
+              o.name
+            )
+          }
+          sub={gives(g, o)}
+          side={there && (<><I n="check" /><span>{isOn(there) ? `On ${hand!.name}` : "Made"}</span></>)}
+          onChoose={() => setPicked(o.file)}
+        />
+      );
+    };
+    const of = kindsIn(offers);
+    const first = offers.find((o) => o.file === usual)?.kind;
+    const group = (k: Kind) => {
+      const mine = offers.filter((o) => o.kind === k);
+      const left = mine.filter((o) => info.left.includes(o)).length;
+      const open = folds[k] ?? (of.length === 1 || k === first || k === pick?.kind);
+      // The chosen one stays in sight, however long the list is.
+      const some = every.includes(k) ? mine : mine.filter((o, i) => i < SOME || o === pick);
+      return (
+        <Fold
+          key={k}
+          open={open}
+          onToggle={() => setFolds({ ...folds, [k]: !open })}
+          mark={<Sq k={left ? "can" : "did"} kind={k} />}
+          title={k === "other" && of.length > 1 ? "Other patches" : kindsMany[k]}
+          tag={k === "improvement" && left > 0 && <Recommended />}
+          sub={!open && pick?.kind === k && `Chosen: ${pick.name}`}
+          side={left < mine.length ? `${mine.length - left} of ${mine.length} made` : mine.length.toLocaleString()}
+        >
+          {some.map((o) => version(o, false))}
+          {some.length < mine.length && <Line onClick={() => setEvery([...every, k])}>Show all {mine.length.toLocaleString()}</Line>}
+        </Fold>
+      );
+    };
     body = (
       <>
         <h2>
@@ -323,27 +372,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; picked: string |
             </span>
           </div>
         )}
-        {some.map((o) => {
-          const there = info.copies.find((c) => c.offer === o.file);
-          return (
-            <Opt
-              key={o.file}
-              on={o === pick}
-              go={!!device}
-              title={
-                <>
-                  {o.kind === "improvement" && !there && <Recommended />}
-                  <Sq k={there ? "did" : "can"} kind={o.kind} />
-                  <em>{kinds[o.kind]}</em> {o.name}
-                </>
-              }
-              sub={gives(g, o)}
-              side={there && (<><I n="check" /><span>{isOn(there) ? `On ${hand!.name}` : "Made"}</span></>)}
-              onChoose={() => setPicked(o.file)}
-            />
-          );
-        })}
-        {some.length < offers.length && <Line onClick={() => setEvery(true)}>Show all {offers.length.toLocaleString()}</Line>}
+        {offers.length === 1 ? version(offers[0], true) : of.map(group)}
         {!pick && <FileFacts game={g} />}
       </>
     );
