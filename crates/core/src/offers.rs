@@ -101,7 +101,7 @@ pub fn offers(files: &[Listed], ra: &HashMap<&'static str, RaIndex>) -> Vec<Offe
 }
 
 /// The kind of patch comes from its folder. None is for what the app can't finish by itself.
-fn kind_of<'a>(parts: &[&'a str], title: &str) -> Option<(PatchKind, Option<&'a str>)> {
+pub(crate) fn kind_of<'a>(parts: &[&'a str], title: &str) -> Option<(PatchKind, Option<&'a str>)> {
     if parts.len() < 3 {
         return None;
     }

@@ -39,6 +39,22 @@ pub fn plain(title: &str) -> String {
     }
 }
 
+/// The text of each region and version tag: "Game (USA) [b]" gives "USA" and "b".
+pub fn tag_list(name: &str) -> Vec<&str> {
+    name.split(['(', '['])
+        .skip(1)
+        .filter_map(|t| t.split([')', ']']).next())
+        .map(str::trim)
+        .filter(|t| !t.is_empty())
+        .collect()
+}
+
+/// Puts a label in the title itself, before the tags: "Game (USA)" becomes "Game - Label (USA)".
+pub fn labelled(name: &str, label: &str) -> String {
+    let (title, tags) = name.split_at(name.find(['(', '[']).unwrap_or(name.len()));
+    format!("{} - {label} {tags}", title.trim_end()).trim_end().to_string()
+}
+
 /// RetroAchievements gives alternative titles as "One | Two".
 pub fn ra_keys(title: &str) -> Vec<String> {
     title
@@ -99,6 +115,13 @@ mod tests {
         assert_ne!(key("Mega Man 2 (USA)"), key("Mega Man (USA)"));
         assert_eq!(ra_keys("Rockman | Mega Man")[1], key("Mega Man (USA)"));
         assert_eq!(subset("Mega Man [Subset - Bonus]"), Some(("Mega Man", "Bonus")));
+    }
+
+    #[test]
+    fn labels_go_before_the_tags() {
+        assert_eq!(tag_list("Game (USA) (Rev 1) [Faster]"), ["USA", "Rev 1", "Faster"]);
+        assert_eq!(labelled("Game (USA) [Faster]", "Faster"), "Game - Faster (USA) [Faster]");
+        assert_eq!(labelled("Game", "French"), "Game - French");
     }
 
     #[test]

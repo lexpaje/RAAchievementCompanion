@@ -2,9 +2,10 @@
 //! RetroAchievements would accept it.
 
 use crate::hash::ra_hash;
-use crate::library::{tidy, Lists, PatchOption};
-use crate::names::{key, plain, safe_file_name};
+use crate::library::{tidy, Lists, PatchKind, PatchOption};
+use crate::names::{key, labelled, plain, safe_file_name, tag_list};
 use crate::net::Net;
+use crate::offers::kind_of;
 use crate::rom::{self, ext_of, Variant};
 use crate::scan::Rom;
 use crate::store::{write_atomic, Made, Store};
@@ -85,9 +86,10 @@ pub fn make(
             Variant::N64BigEndian => "z64".to_string(),
             _ => ext_of(&rom.file_name()),
         };
-        let mut name = output_name(option, &patches[p].name, &ext, system.exts);
-        // The copy never shares the original's name, nor that of the archive the original is in.
         let archive = rom::stem_of(&rom.path.to_string_lossy());
+        let listed = output_name(option, &patches[p].name, &ext, system.exts);
+        let mut name = format!("{}.{ext}", own_title(option, &rom::stem_of(&listed), &[&rom.stem(), &archive]));
+        // The copy never shares the original's name, nor that of the archive the original is in.
         if [rom.stem(), archive].iter().any(|n| rom::stem_of(&name).eq_ignore_ascii_case(n)) {
             name = format!("{} (Patched).{ext}", rom::stem_of(&name));
         }
@@ -222,6 +224,33 @@ fn output_name(option: &PatchOption, patch_name: &str, ext: &str, exts: &[&str])
     }
 }
 
+/// Launchers such as Cocoon look games up by title and skip the tags in brackets, so a copy that
+/// differs only in its tags would be listed under the original's name.
+fn own_title(option: &PatchOption, stem: &str, originals: &[&str]) -> String {
+    let parts: Vec<&str> = option.file.split('/').collect();
+    let (kind, language) = kind_of(&parts, &option.game_title).unwrap_or((PatchKind::Other, None));
+    let title = key(stem);
+    let same = originals.iter().any(|o| key(o) == title)
+        // The original's file may have a name of the user's own.
+        || (!matches!(kind, PatchKind::Hack | PatchKind::Subset) && key(&option.game_title) == title);
+    if !same {
+        return stem.to_string();
+    }
+    let known: Vec<&str> = originals.iter().flat_map(|o| tag_list(o)).collect();
+    let label = match (kind, language) {
+        (PatchKind::Translation, Some(language)) => language.to_string(),
+        (PatchKind::Subset, _) => option.game_title.rsplit(": ").next().unwrap_or("Subset").to_string(),
+        // What the patch adds is the last tag that the original doesn't have.
+        (PatchKind::Improvement | PatchKind::Hack | PatchKind::Other, _) => tag_list(stem)
+            .into_iter()
+            .rfind(|t| !known.iter().any(|k| k.eq_ignore_ascii_case(t)))
+            .unwrap_or("Patched")
+            .to_string(),
+        (PatchKind::Translation, None) => "Translation".to_string(),
+    };
+    safe_file_name(&labelled(stem, &label))
+}
+
 /// Never overwrites a different file that happens to have the same name.
 fn free_path(folder: &Path, name: &str, console: u32, md5: &str) -> PathBuf {
     let fits = |d: &[u8]| ra_hash(console, d).as_deref() == Some(md5);
@@ -245,4 +274,43 @@ fn free_path(folder: &Path, name: &str, console: u32, md5: &str) -> PathBuf {
         .map(|n| folder.join(format!("{stem} ({n}).{ext}")))
         .find(|p| !p.exists() || same(p))
         .unwrap()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn titled(file: &str, game: &str, listed: &str, original: &str) -> String {
+        let option = PatchOption {
+            system: "nds".into(),
+            game_id: 1,
+            game_title: game.into(),
+            md5: String::new(),
+            name: String::new(),
+            url: String::new(),
+            file: file.into(),
+        };
+        own_title(&option, listed, &[original])
+    }
+
+    #[test]
+    fn copies_differ_from_the_original_in_more_than_tags() {
+        let gold = "Pokemon - HeartGold Version (USA)";
+        let game = "Pokemon HeartGold Version";
+        assert_eq!(
+            titled("NDS/Improvements/1-x.zip", game, "Pokemon - HeartGold Version (USA) [Uncapped Framerate]", gold),
+            "Pokemon - HeartGold Version - Uncapped Framerate (USA) [Uncapped Framerate]"
+        );
+        assert_eq!(
+            titled("NDS/Translation/English/1-x.zip", "Foo", "Foo (Japan) [T-En by Bar v1.3]", "my own name"),
+            "Foo - English (Japan) [T-En by Bar v1.3]"
+        );
+        assert_eq!(
+            titled("NDS/Subset/1-x.zip", "Foo: Bonus", "Foo (USA) [Subset - Bonus]", "Foo (USA)"),
+            "Foo - Bonus (USA) [Subset - Bonus]"
+        );
+        // A hack with a title of its own keeps it.
+        let unbound = "Pokemon FireRed - Unbound (v2.1.1)";
+        assert_eq!(titled("GBA/Hacks/Pokemon/1-x.zip", "Pokemon Unbound", unbound, "Pokemon - FireRed Version (USA)"), unbound);
+    }
 }

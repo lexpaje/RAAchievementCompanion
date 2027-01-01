@@ -351,6 +351,8 @@ fn scan_patch_and_copy() {
     assert!(read_rom(&hack.path, Some("Test Quest - Remix.nes")).unwrap().starts_with(b"NES\x1a"));
     let land = make("3-TestLand.zip", "Test Land (Fr)").1.unwrap();
     assert_eq!(ra_hash(3, &fs::read(&land.path).unwrap()).unwrap(), land.md5);
+    // Launchers skip the tags, so the language is in the title too.
+    assert_eq!(land.path.file_name().unwrap(), "Test Land - French (Fr).smc");
     let (_, kart) = make("5-Time.zip", "Time Trials");
     let kart = kart.unwrap();
     assert_eq!(kart.path.file_name().unwrap(), "Time Trials.z64");
@@ -371,7 +373,8 @@ fn scan_patch_and_copy() {
     assert_eq!(again(&remix).path, copy.path, "making it again reuses the zip");
     // A patch listed under the original's own name still gives a copy with its own name.
     let same = again(&PatchOption { name: "Test Quest (USA).nes".into(), ..remix.clone() });
-    assert_eq!(same.path, taken.with_file_name("Test Quest (USA) (Patched).zip"));
+    assert_eq!(same.path, taken.with_file_name("Test Quest - Patched (USA).zip"));
+    assert_eq!(names_in(&same.path), ["Test Quest - Patched (USA).nes"]);
     assert_eq!(fs::read(&taken).unwrap(), b"mine");
     assert_eq!(fs::read(&zipped.path).unwrap(), zip);
     // A new scan reads the zipped copy as the version RetroAchievements accepts.
