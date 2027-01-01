@@ -1,12 +1,14 @@
 name: Build
 
+# The full build, with the tests on Windows and simulated handhelds. It runs when something reaches main.
+# Other branches only get checks.yml. To build one of them, choose it under Actions > Build > Run workflow.
+#
 # Each run offers two downloads: tassei-portable.exe and the arm64 APK. Pictures of the tests are
 # kept only when a test fails, or when the commit message has [pictures] in it.
 on:
   push:
-    branches: ["main", "feature/**", "claude/**"]
-  # Only for copies of the repository. Branches in it are built above already.
-  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -18,7 +20,6 @@ concurrency:
 jobs:
   windows:
     name: Windows app
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     runs-on: windows-latest
     timeout-minutes: 60
     steps:
@@ -62,7 +63,6 @@ jobs:
 
   android:
     name: Android app
-    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
     runs-on: ubuntu-latest
     timeout-minutes: 60
     steps:

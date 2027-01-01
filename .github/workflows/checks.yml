@@ -1,0 +1,36 @@
+name: Checks
+
+# Quick checks for work in progress. The apps themselves are built by build.yml.
+on:
+  push:
+    branches: ["feature/**", "claude/**"]
+  # Only for copies of the repository. Branches in it are checked above already.
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  checks:
+    name: Quick checks
+    if: github.event_name == 'push' || github.event.pull_request.head.repo.fork
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - uses: Swatinem/rust-cache@v2
+      - run: npm ci
+      - name: Check the screens
+        run: npm run build
+      - name: Test the shared code
+        run: cargo test -p companion-core --locked
+      - name: Check the app's own code
+        run: cargo check -p tassei --locked
