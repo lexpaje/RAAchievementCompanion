@@ -154,8 +154,14 @@ object Device {
       if (v.isPrimary) @Suppress("DEPRECATION") Environment.getExternalStorageDirectory().path else null
     }
 
+  /** Android 9 reads the key of a file only the old way. */
+  @Suppress("DEPRECATION")
+  private val signed = if (Build.VERSION.SDK_INT < 29) PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNING_CERTIFICATES
+
+  @Suppress("DEPRECATION")
   private fun signers(app: PackageInfo): Set<String> =
-    app.signingInfo?.apkContentsSigners?.map { it.toCharsString() }?.toSet() ?: emptySet()
+    (if (Build.VERSION.SDK_INT < 29) app.signatures else app.signingInfo?.apkContentsSigners)
+      ?.mapNotNull { it?.toCharsString() }?.toSet() ?: emptySet()
 
   /** Called from the page, on a background thread. */
   class Bridge {
@@ -226,11 +232,11 @@ object Device {
     fun install(path: String): String {
       val owner = activity ?: return "damaged"
       val apps = owner.packageManager
-      val new = apps.getPackageArchiveInfo(path, PackageManager.GET_SIGNING_CERTIFICATES)
+      val new = apps.getPackageArchiveInfo(path, signed)
       if (new?.packageName != owner.packageName) return "damaged"
-      // Some versions of Android don't read the key here. Then Android's own screen says what is wrong.
+      // Should the key not be readable, then Android's own screen says what is wrong.
       val key = signers(new)
-      val ours = signers(apps.getPackageInfo(owner.packageName, PackageManager.GET_SIGNING_CERTIFICATES))
+      val ours = signers(apps.getPackageInfo(owner.packageName, signed))
       if (key.isNotEmpty() && key != ours) return "signature"
       val file = FileProvider.getUriForFile(owner, "${owner.packageName}.fileprovider", File(path))
       ui.post {
