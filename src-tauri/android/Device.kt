@@ -46,6 +46,7 @@ object Device {
     webView.isFocusableInTouchMode = true
     webView.requestFocus()
     webView.addJavascriptInterface(Bridge(), "AndroidDevice")
+    Second.attach(owner, webView)
   }
 
   /** Without this the page doesn't know that it is in use, and shows no focus. */
@@ -55,6 +56,7 @@ object Device {
 
   fun detach(owner: MainActivity) {
     if (activity !== owner) return
+    Second.detach(owner)
     activity = null
     page = null
   }
@@ -215,6 +217,15 @@ object Device {
     /** RetroArch's answer as a list of file names, or nothing while there is none. */
     @JavascriptInterface
     fun cores(app: String): String = answers[app] ?: ""
+
+    @JavascriptInterface
+    fun hasSecond(): Boolean = Second.find() != null
+
+    @JavascriptInterface
+    fun second(on: Boolean) { Second.want(on) }
+
+    @JavascriptInterface
+    fun typing(on: Boolean) { Second.typing(on) }
 
     /** The device's own storage and any cards, as [{name, path}]. */
     @JavascriptInterface

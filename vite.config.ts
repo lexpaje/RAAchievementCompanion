@@ -28,10 +28,20 @@ const gaps = {
   },
 };
 
+/** On a second screen the focus is a mark instead, because Android gives only one screen the real one (see device.tsx). */
+const at = {
+  postcssPlugin: "at",
+  Rule(rule: Rule) {
+    const more = rule.selectors.filter((s) => /:focus(?!-)/.test(s) && !s.includes(":not(:focus)")).map((s) => s.replace(/:focus(?!-)/g, "[data-at]"));
+    const add = more.filter((s) => !rule.selectors.includes(s));
+    if (add.length) rule.selectors = [...rule.selectors, ...add];
+  },
+};
+
 export default defineConfig({
   root: "ui",
   plugins: [react()],
-  css: { postcss: { plugins: [gaps] } },
+  css: { postcss: { plugins: [gaps, at] } },
   clearScreen: false,
   server: { port: 5173, strictPort: true },
   // Android 9 handhelds may never have had their browser part updated.

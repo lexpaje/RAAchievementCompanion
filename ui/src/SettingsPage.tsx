@@ -4,7 +4,7 @@ import { AddHandheld } from "./AddHandheld";
 import { api, count, type Handheld, type Settings } from "./api";
 import { Nav } from "./App";
 import { useApp, type Setting } from "./context";
-import { device, enterPage, swapButtons, swapped, usingButtons } from "./device";
+import { chooseSecond, device, enterPage, swapButtons, swapped, usesSecond, usingButtons } from "./device";
 import { EmulatorsPage } from "./Emulators";
 import { sentence } from "./flow";
 import { cardSays } from "./GamePage";
@@ -41,6 +41,7 @@ export function SettingsPage({ onSelect }: { onSelect: (s: Setting) => void }) {
     { id: "account", name: "RetroAchievements account", what: state.has_key ? `Signed in as ${settings.account?.name}` : "Not connected yet" },
     { id: "emus", name: "Emulators", what: found === null ? "Looking…" : `${found || "None"} on this ${device ? "handheld" : "computer"}` },
     ...(device ? [{ id: "buttons", name: "Buttons", what: swapped() ? "B opens, A goes back" : "A opens, B goes back" } as Row] : []),
+    ...(device?.hasSecond?.() ? [{ id: "screens", name: "Second screen", what: usesSecond() ? "Shows the game you choose" : "Not used" } as Row] : []),
     { id: "intro", name: "Introduction", what: "Shown the first time you open Tassei" },
     { id: "about", name: "About", what: "Version 0.1, credits and licences" },
   ];
@@ -129,6 +130,19 @@ function One({ id }: { id: Setting }) {
               on={swapped() === yes}
               title={yes ? "B opens, A goes back" : "A opens, B goes back"}
               onChoose={() => (swapButtons(yes), redraw((n) => n + 1), change({}))}
+            />
+          ))}
+        </Page>
+      );
+    case "screens":
+      return (
+        <Page className="one" onBack={back} top={<><h1>Second screen</h1><p>The list stays on one screen, and what you choose opens on the other.</p></>}>
+          {[true, false].map((yes) => (
+            <Opt
+              key={String(yes)}
+              on={usesSecond() === yes}
+              title={yes ? "Use both screens" : "Use one screen"}
+              onChoose={() => (chooseSecond(yes), redraw((n) => n + 1), change({}))}
             />
           ))}
         </Page>

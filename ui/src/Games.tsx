@@ -490,7 +490,7 @@ function Ghost({ offer, part }: { offer: Offer; part: number }) {
 
 function GameRow({ game: g, info, kid, tick }: { game: Game; info: Info; kid: boolean; tick: boolean | null }) {
   const { offers, state, scores, isOn, hand, info: all } = useApp();
-  const { brief } = useLook();
+  const { brief, bars } = useLook();
   const score = scoreOf(g, scores);
   const kind = g.offer && offers?.find((o) => o.file === g.offer)?.kind;
   const left = kindsIn(info.left);
@@ -550,7 +550,7 @@ function GameRow({ game: g, info, kid, tick }: { game: Game; info: Info; kid: bo
       )}
       {score ? (
         <span className="ach" title={g.by_name ? "Identified by file name only" : undefined}>
-          {!brief && <Bar part={score.earned / score.total} />}
+          {bars && <Bar part={score.earned / score.total} />}
           <Points score={score} />
         </span>
       ) : heals ? (
