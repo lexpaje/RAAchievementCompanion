@@ -75,13 +75,13 @@ function fakeBackend({ data, first, here }) {
   let next = 1, progress = [];
   const snapshot = () => ({
     settings: { ...data.settings, ...(first ? { setup_done: false, rom_folders: [], handhelds: [] } : {}) },
-    has_key: !first, systems: data.systems, layouts: data.layouts, games: data.games, problems: [], here: !!here, sent: { "Handheld A": data.games.slice(0, 9).map((g) => g.id) },
+    has_key: !first, systems: data.systems, layouts: data.layouts, games: data.games, problems: [], here: !!here, version: "0.1.0", sent: { "Handheld A": data.games.slice(0, 9).map((g) => g.id) },
   });
   if (here) {
     let allowed = false;
     window.AndroidDevice = { canReadFiles: () => allowed, askForFiles: () => (allowed = true),
       drives: () => JSON.stringify([{ name: "Internal storage", path: "/storage/emulated/0" }, { name: "SD card", path: "/storage/1A2B-3C4D" }]),
-      installed: () => JSON.stringify({ "com.retroarch.aarch64": "1.22.2", "it.dbtecno.pizzaboypro": "6.1" }), askForCores: () => {}, cores: () => "" };
+      installed: () => JSON.stringify({ "com.retroarch.aarch64": "1.22.2", "it.dbtecno.pizzaboypro": "6.1" }), askForCores: () => {}, cores: () => "", install: () => "signature" };
   }
   const emit = (payload) => progress.forEach((id) => callbacks[id]?.({ event: "progress", id, payload }));
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -105,6 +105,12 @@ function fakeBackend({ data, first, here }) {
     rom_folders: () => [{ root: "/storage/1A2B-3C4D/ROMs", systems: 8 }],
     subfolders: ({ path }) => ["Download", "Music", "ROMs"].map((n) => `${path}/${n}`),
     save_settings: () => null,
+    find_update: () => window.__newer ?? null,
+    get_update: async () => {
+      emit({ task: "update", done: 0, total: 1 }), await wait(200), emit({ task: "update", done: 60, total: 100 }), await wait(700);
+      if (!here) throw "The download is damaged. Try again";
+      return "/update/Tassei.apk";
+    },
     patch_here: async ({ offer }) => {
       emit({ task: "patch", done: 0, total: 0 }), await wait(300), emit({ task: "patch", done: 1, total: 2 }), await wait(700);
       return [make(offer), data.games];
@@ -158,6 +164,15 @@ const open = async (w, h, first = false) => {
   };
   const press = (name) => page.getByRole("button", { name }).first().click();
   return { page, shot, press };
+};
+
+/** A newer version comes out, and the window comes back. */
+const release = async (page, back = true) => {
+  await page.evaluate((back) => {
+    window.__newer = { version: "0.2.0", size: 27e6, page: "https://github.com/lexpaje/Tassei/releases/tag/v0.2.0" };
+    if (back) dispatchEvent(new Event("focus"));
+  }, back);
+  await page.waitForTimeout(200);
 };
 
 /** Text that shows on top of a progress bar. */
@@ -293,6 +308,21 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await page.waitForTimeout(300);
   await page.locator(".opt").first().click();
   await shot(`${size}-24-its-card`);
+  await back(), await back();
+  await row(/^Updates/);
+  await shot(`${size}-50-no-update`);
+  await release(page);
+  await shot(`${size}-51-update`);
+  await press("Update to 0.2");
+  await page.waitForTimeout(500);
+  await shot(`${size}-52-updating`);
+  await page.waitForTimeout(700);
+  await shot(`${size}-53-damaged`);
+  await back();
+  await press("Games");
+  await shot(`${size}-54-update-line`);
+  await press("Later");
+  if (await page.getByText("is available").count()) errors.push(`${size}: "Later" didn't put the update off`);
   await page.close();
 
   const intro = await open(w, h, true);
@@ -437,6 +467,22 @@ for (const [size, w, h, density] of [["android-wide", 768, 432, 2.5], ["android-
   await shot("20-retroarch-down");
   await pad("b", "b");
   await see("Introduction");
+  await pad("down", "down", "down", "a");
+  await see("There is no newer version");
+  await release(page, false);
+  // The same buttons as in tools/try-on-android.sh.
+  await pad("a");
+  await page.waitForTimeout(200);
+  await shot("50-update");
+  await see("Android asks you before");
+  await pad("down", "a");
+  await page.waitForTimeout(1300);
+  await shot("51-signature");
+  await see("signed with another key");
+  await pad("b");
+  await pad("r1");
+  await page.waitForTimeout(300);
+  await shot("52-update-line");
   await page.close();
 
   const start = await context(true);

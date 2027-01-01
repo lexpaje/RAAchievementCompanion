@@ -9,7 +9,7 @@ use companion_core::popular::popular;
 use companion_core::rom::{each_in_archive, read_rom, MAX_ROM};
 use companion_core::scan::{drop_ignored, scan, Rom};
 use companion_core::store::Store;
-use companion_core::{maker, Job};
+use companion_core::{maker, updates, Job};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -802,4 +802,62 @@ fn looking_for_emulators_on_this_computer() {
     put(&pc.path().join("RetroArch/retroarch.exe"), "");
     let found = companion_core::emulators::find(&[pc.path().join("RetroArch")], &[]);
     assert_eq!(found[0].folder, pc.path().join("RetroArch"));
+}
+
+/// Serves one release with one file, and gives the app what it needs to find it.
+fn released(sha256: &str, body: &[u8]) -> (World, Arc<Mutex<Vec<String>>>) {
+    let release = |base: &str| {
+        serde_json::json!({"tag_name": "v0.2.0", "html_url": "https://example/notes", "assets": [
+            {"name": "tassei-portable.exe", "size": body.len(), "digest": format!("sha256:{sha256}"), "browser_download_url": format!("{base}/files/app")}]})
+        .to_string()
+        .into_bytes()
+    };
+    let (files, log) = serve(HashMap::from([("/files/app".to_string(), body.to_vec())]));
+    let (api, asked) = serve(HashMap::from([("/latest".to_string(), release(&files))]));
+    let mut w = World::new();
+    w.net.releases = format!("{api}/latest");
+    w.net.downloads = format!("{files}/files/");
+    w.log = log;
+    (w, asked)
+}
+
+const ABC: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+#[test]
+fn a_new_version_is_found_once_a_day_and_checked() {
+    let (w, asked) = released(ABC, b"abc");
+    let find = |current, fresh| updates::find(&w.net, &w.store, current, "tassei-portable.exe", fresh).unwrap();
+    assert_eq!(find("0.2.0", false), None);
+    let update = find("0.1.0", false).unwrap();
+    assert_eq!((update.version.as_str(), update.size), ("0.2.0", 3));
+    assert_eq!(asked.lock().unwrap().len(), 1);
+    find("0.1.0", true);
+    assert_eq!(asked.lock().unwrap().len(), 2);
+
+    let to = w.dir.path().join("new/app");
+    updates::download(&w.net, &update, &to, &job(&NO)).unwrap();
+    assert_eq!(fs::read(&to).unwrap(), b"abc");
+    // It is still there, so it isn't downloaded again.
+    updates::download(&w.net, &update, &to, &job(&NO)).unwrap();
+    assert_eq!(w.log.lock().unwrap().len(), 1);
+}
+
+#[test]
+fn a_damaged_or_stopped_update_leaves_nothing() {
+    for (body, stop, says) in [(&b"abd"[..], false, "damaged"), (b"abcd", false, "damaged"), (b"abc", true, "Stopped")] {
+        let (w, _) = released(ABC, body);
+        let update = updates::find(&w.net, &w.store, "0.1.0", "tassei-portable.exe", false).unwrap().unwrap();
+        let to = w.dir.path().join("new/app");
+        let e = updates::download(&w.net, &update, &to, &job(&AtomicBool::new(stop))).unwrap_err();
+        assert!(e.to_string().contains(says), "{e}");
+        assert_eq!(fs::read_dir(w.dir.path().join("new")).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn no_release_yet_is_not_a_problem() {
+    let mut w = World::new();
+    let (api, _) = serve(HashMap::new());
+    w.net.releases = format!("{api}/latest");
+    assert_eq!(updates::find(&w.net, &w.store, "0.1.0", "tassei-portable.exe", false).unwrap(), None);
 }

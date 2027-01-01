@@ -25,6 +25,9 @@ pub struct Net {
     pub patch_base: String,
     pub patch_list: String,
     pub media_base: String,
+    /// The app's own newest release, and where its files have to be.
+    pub releases: String,
+    pub downloads: String,
     pub ra_gap: Duration,
     last_ra: Mutex<Option<Instant>>,
     /// At most this many pictures download at once.
@@ -158,13 +161,22 @@ impl Net {
             patch_base: "https://raw.githubusercontent.com/RetroAchievements/RAPatches".into(),
             patch_list: "https://api.github.com/repos/RetroAchievements/RAPatches/git/trees/main?recursive=1".into(),
             media_base: "https://media.retroachievements.org".into(),
+            // Only the builds that test updating set this, see .github/workflows/build.yml.
+            releases: match option_env!("TASSEI_TEST_UPDATES") {
+                Some(base) => format!("{base}/latest.json"),
+                None => "https://api.github.com/repos/lexpaje/Tassei/releases/latest".into(),
+            },
+            downloads: match option_env!("TASSEI_TEST_UPDATES") {
+                Some(base) => format!("{base}/"),
+                None => "https://github.com/lexpaje/Tassei/releases/download/".into(),
+            },
             ra_gap: RA_GAP,
             picture_gates: Default::default(),
             last_ra: Mutex::new(None),
         }
     }
 
-    fn get(&self, url: &str, query: &[(&str, &str)], limit: u64) -> Result<(u16, Vec<u8>)> {
+    pub(crate) fn get(&self, url: &str, query: &[(&str, &str)], limit: u64) -> Result<(u16, Vec<u8>)> {
         let mut req = self.agent.get(url);
         for (k, v) in query {
             req = req.query(k, v);
@@ -173,11 +185,7 @@ impl Net {
     }
 
     fn read(req: ureq::RequestBuilder<ureq::typestate::WithoutBody>, limit: u64) -> Result<(u16, Vec<u8>)> {
-        // The error is not passed on, because it can contain the address and so the API key.
-        let mut res = req.call().map_err(|e| match e {
-            ureq::Error::Timeout(_) => anyhow::anyhow!("the server took too long to answer"),
-            _ => anyhow::anyhow!("couldn't connect; check your internet connection"),
-        })?;
+        let mut res = Self::call(req)?;
         let status = res.status().as_u16();
         let body = res
             .body_mut()
@@ -186,6 +194,20 @@ impl Net {
             .read_to_vec()
             .map_err(|_| anyhow::anyhow!("the download was interrupted or too large"))?;
         Ok((status, body))
+    }
+
+    fn call(req: ureq::RequestBuilder<ureq::typestate::WithoutBody>) -> Result<ureq::http::Response<ureq::Body>> {
+        // The error is not passed on, because it can contain the address and so the API key.
+        req.call().map_err(|e| match e {
+            ureq::Error::Timeout(_) => anyhow::anyhow!("the server took too long to answer"),
+            _ => anyhow::anyhow!("couldn't connect; check your internet connection"),
+        })
+    }
+
+    /// For large files: the answer is read bit by bit, and may take as long as `limit`.
+    pub(crate) fn stream(&self, url: &str, limit: Duration) -> Result<(u16, impl std::io::Read)> {
+        let res = Self::call(self.agent.get(url).config().timeout_global(Some(limit)).build())?;
+        Ok((res.status().as_u16(), res.into_body().into_reader()))
     }
 
     /// Keeps a pause between any two requests to RetroAchievements.

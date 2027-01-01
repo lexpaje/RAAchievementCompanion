@@ -8,6 +8,8 @@ interface Device {
   installed(packages: string): string;
   askForCores(app: string): void;
   cores(app: string): string;
+  /** Has Android install a new version. Says why when that can't work. */
+  install(path: string): "" | "damaged" | "signature";
 }
 declare global {
   interface Window {

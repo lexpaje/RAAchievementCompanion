@@ -15,6 +15,7 @@ import { look } from "./model";
 import { Popular } from "./Popular";
 import { PickFolder } from "./PickFolder";
 import { SettingsPage } from "./SettingsPage";
+import { short, useUpdates } from "./updates";
 
 const views: [View, string][] = [["games", "Games"], ["discover", "Discover"], ["popular", "Popular"], ["mine", "My achievements"], ["settings", "Settings"]];
 
@@ -39,6 +40,7 @@ export function App() {
   const scanNow = useRef(false);
   const scanAgain = useRef(false);
   const emus = useEmulators();
+  const updates = useUpdates();
 
   const change = useCallback((part: Partial<Snapshot>) => setState((s) => s && { ...s, ...part }), []);
   const readOffers = () => api.offers().then((o) => setOffers(o?.length ? o : null), () => {}); // none at all means that it couldn't look;
@@ -163,7 +165,7 @@ export function App() {
 
   const app: Shared = {
     state, change, save, offers, info, mine, mineProblem, scores, owned, scanning, scan, chooseFolder,
-    hand, card, cards, emus, flow, view, open, setOpen, go, setting, selected,
+    hand, card, cards, emus, flow, updates, view, open, setOpen, go, setting, selected,
     chooseHand: (name) => (localStorage.setItem("handheld", name), setHandheld(name)),
     isOn: (g) => onHand.has(g.id),
     select: setSelected,
@@ -234,7 +236,7 @@ export function Nav({ children }: { children?: ReactNode }) {
 
 /** One line above the list for what is going on, or what needs doing. */
 function Band(props: { progress: Progress | null; problem: string | null; onDismiss: () => void }) {
-  const { flow, scanning, state, goSetting, scan } = useApp();
+  const { flow, updates, scanning, state, goSetting, scan } = useApp();
   const p = props.progress;
   const f = flow.now;
   const bar = (text: string, part: number | null, end: ReactNode) => (
@@ -274,6 +276,19 @@ function Band(props: { progress: Progress | null; problem: string | null; onDism
           Hide
         </button>
       </div>
+    );
+  if (updates.fresh)
+    return bar(
+      `Tassei ${short(updates.found!.version)} is available.`,
+      null,
+      <>
+        <button className="lk" onClick={() => goSetting("updates")}>
+          Show
+        </button>
+        <button className="lk" onClick={updates.later}>
+          Later
+        </button>
+      </>,
     );
   if (!state.has_key)
     return bar(

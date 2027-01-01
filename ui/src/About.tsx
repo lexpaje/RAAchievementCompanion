@@ -1,15 +1,13 @@
-import { getVersion } from "@tauri-apps/api/app";
 import { openUrl } from "@tauri-apps/plugin-opener";
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { useApp } from "./context";
 import { useKeys } from "./device";
 import { Line, Page } from "./kit";
+import { short } from "./updates";
 
 export function About({ onBack }: { onBack: () => void }) {
-  const [version, setVersion] = useState("0.1");
+  const { state } = useApp();
   const [licences, setLicences] = useState<string | null>(null);
-  useEffect(() => {
-    getVersion().then((v) => v && setVersion(v.replace(/\.0$/, "")), () => {});
-  }, []);
   useKeys({ b: () => setLicences(null) }, licences !== null);
   if (licences !== null)
     return (
@@ -31,7 +29,7 @@ export function About({ onBack }: { onBack: () => void }) {
             <img src="/logo.svg" alt="" />
             <h1>Tassei</h1>
           </div>
-          <p>Version {version}</p>
+          <p>Version {short(state.version)}</p>
         </>
       }
       foot={
