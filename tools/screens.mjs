@@ -217,8 +217,12 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await shot(`${size}-01-games`);
   await row(/^Amber Trail/);
   await page.waitForTimeout(700);
+  await shot(`${size}-02a-folded`);
+  await press(/^Hacks/);
   await page.getByText("Amber Trail: Midnight").last().click();
   await shot(`${size}-02-game`);
+  await press(/^Hacks/);
+  if (!(await page.getByRole("button", { name: /^Hacks.*Chosen: Amber Trail: Midnight/ }).count())) errors.push(`${size}: a closed kind doesn't name the chosen version`);
   await press(/^On this computer/);
   await shot(`${size}-03-emulator`);
   await press("Back");
@@ -235,11 +239,13 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await press("Remove the copy");
   await page.waitForTimeout(300);
   await row(/^Amber Trail/);
+  await press(/^Translations/);
   await page.getByRole("radio", { name: /French/ }).click();
   await press(/^Patch a copy/);
   await page.waitForTimeout(2000);
   await shot(`${size}-08-full`);
   await press("Close");
+  await press(/^Subsets/);
   await page.getByRole("radio", { name: /Speedrun/ }).click();
   await press(/^Patch a copy/);
   await page.waitForTimeout(1200);
@@ -272,6 +278,12 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await press(/^All \d/);
   await press(/Improvement\s*Hack/);
   await shot(`${size}-27-kinds`);
+  await press("Back");
+  await row(/^Amber Trail 16/);
+  await page.waitForTimeout(500);
+  await shot(`${size}-28-many-hacks`);
+  await press("Show all 70");
+  if ((await page.locator(".fold .opt").count()) !== 70) errors.push(`${size}: "Show all" doesn't show every hack`);
   await back();
   await press("Discover");
   await page.waitForTimeout(900);
@@ -357,7 +369,9 @@ async function twoScreens({ page, other, pad }) {
   await page.waitForTimeout(200);
   await page.locator(".row").first().tap();
   // Touch on the page, then go on with the buttons from there.
-  const opt = other.getByRole("radio").nth(1);
+  await other.locator(".fh[aria-expanded=false]").last().tap();
+  await page.waitForTimeout(150);
+  const opt = other.getByRole("radio").last();
   await opt.tap();
   await page.waitForTimeout(150);
   check((await opt.getAttribute("aria-checked")) === "true", "touch doesn't choose a version");
@@ -395,7 +409,7 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
       await page.addInitScript(() => {
         // They also don't lay out what is in a button in columns.
         const plain = new CSSStyleSheet();
-        plain.replaceSync("button.probe, button.row, button.opt, button.made, button.cl, button.er, .pop button { display: block !important }");
+        plain.replaceSync("button.probe, button.row, button.opt, button.fh, button.made, button.cl, button.er, .pop button { display: block !important }");
         document.adoptedStyleSheets = [plain];
         for (const [on, name] of [[Element, "matches"], [Element, "closest"], ...[Element, Document].flatMap((c) => [[c, "querySelector"], [c, "querySelectorAll"]])]) {
           const real = on.prototype[name];
@@ -454,6 +468,15 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
   await see("Widescreen");
   await pad("down", "down", "down", "down");
   await shot("03-chosen");
+  // The heading of a kind opens and closes with A, and keeps the focus.
+  const fold = () => (other || page).evaluate(() => { const e = document.activeElement.closest(".fh") ?? document.querySelector(".fh[data-at]"); return e && `${e.getAttribute("aria-expanded")} ${document.querySelectorAll(".fold .opt").length}`; });
+  for (let i = 0; i < 5 && !(await fold()); i++) await pad("up");
+  const before = await fold();
+  await pad("a");
+  const after = await fold();
+  await shot("03a-other-fold");
+  await pad("a");
+  if (!before || !after || before === after || (await fold()) !== before) errors.push(`${size}: A doesn't open and close a kind (${before}, ${after}, ${await fold()})`);
   await pad("x");
   await shot("04-emulator");
   await see("No permission");

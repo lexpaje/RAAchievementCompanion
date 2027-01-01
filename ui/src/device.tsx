@@ -149,7 +149,7 @@ function noticeFocus(event: Event) {
   setGo(!!go);
   setFocus({
     zone: "page",
-    a: go ? (go.dataset.says ?? "Choose") : e.matches(".opt") ? "Choose" : e.matches(".strip") ? "See all" : e.matches("[data-reach]") ? "" : "Open",
+    a: go ? (go.dataset.says ?? "Choose") : e.matches(".opt") ? "Choose" : e.matches(".strip") ? "See all" : e.matches("[aria-expanded]") ? "Show or hide" : e.matches("[data-reach]") ? "" : "Open",
   });
 }
 
