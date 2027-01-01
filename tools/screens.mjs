@@ -129,6 +129,7 @@ function fakeBackend({ data, first, here }) {
       emit({ task: "patch", done: 0, total: 0 }), await wait(300), emit({ task: "patch", done: 1, total: 2 }), await wait(700);
       return [make(offer), data.games];
     },
+    "plugin:opener|open_url": ({ url }) => void (window.__opened = url),
     "plugin:opener|reveal_item_in_dir": ({ paths }) => void (window.__revealed = paths),
     remove_copy: ({ id }) => ((data.games = data.games.filter((g) => g.id !== id)), snapshot()),
     preview: ({ ids }) => ({ free: 101e9, items: ids.map((id, i) => ({ id, title: data.games.find((g) => g.id === id).title,
@@ -351,6 +352,12 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await page.locator(".opt").first().click();
   await shot(`${size}-24-its-card`);
   await back(), await back();
+  await row(/^Report a problem/);
+  await shot(`${size}-25-report`);
+  await press("Open the form");
+  const opened = await page.evaluate(() => window.__opened);
+  if (opened !== "https://github.com/lexpaje/Tassei/issues/new?template=problem.yml&version=0.1.0&system=Windows") errors.push(`${size}: the form for a problem opens as ${opened}`);
+  await back();
   await row(/^Updates/);
   await shot(`${size}-50-no-update`);
   await release(page);
@@ -599,6 +606,13 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
   await page.waitForTimeout(1300);
   await shot("51-signature");
   await see("signed with another key");
+  await pad("b");
+  await pad("down", "a");
+  await see("You need a free GitHub account");
+  await shot("53-report");
+  await pad("a");
+  const opened = await page.evaluate(() => window.__opened);
+  if (!opened?.endsWith("?template=problem.yml&version=0.1.0&system=Android")) errors.push(`${size}: the form for a problem opens as ${opened}`);
   await pad("b");
   await pad("r1");
   await page.waitForTimeout(300);

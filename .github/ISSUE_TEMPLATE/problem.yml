@@ -1,0 +1,35 @@
+# Settings > Report a problem opens this form and fills in "version" and "system".
+# Keep this file's name and those two ids: versions of Tassei that people already have use them.
+name: Report a problem
+description: Something in Tassei doesn't work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Anyone can read this report.** Please leave out your web API key, your RetroAchievements username and the folders on your device, also in pictures. Don't attach or link to game files.
+  - type: textarea
+    id: what
+    attributes:
+      label: What went wrong?
+      description: What you did, what happened, and the message Tassei showed, if any. You can drag in a picture.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Tassei version
+      description: In Tassei, under Settings > About.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Windows or Android
+    validations:
+      required: true
+  - type: input
+    id: handheld
+    attributes:
+      label: Handheld
+      description: The model, if the problem is on one or with copying to one.
