@@ -2580,7 +2580,7 @@ h2 span {
 }
 .p6 .disc .row,
 .sm .disc .row {
-  grid-template-columns: 100px minmax(0, 1fr) 24px 82px;
+  grid-template-columns: 100px minmax(0, 1fr) 24px 118px;
 }
 .win .rows .row.set {
   grid-template-columns: minmax(0, 1fr) 48px 16px;
