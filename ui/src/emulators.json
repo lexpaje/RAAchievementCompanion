@@ -27,7 +27,7 @@
   },
   "two_screens": {
     "PokéDaisy": { "url": "https://pokedaisy.com/", "about": "Pokémon games", "systems": ["gb", "gbc", "gba", "nds"] },
-    "GBA DS": { "url": "https://github.com/kyannon/gba-ds", "about": "For handhelds only", "systems": ["gb", "gbc", "gba"] }
+    "GBA DS": { "url": "https://github.com/kyannon/gba-ds", "about": "For Android and Linux", "systems": ["gb", "gbc", "gba"] }
   },
   "systems": {
     "nes": { "core": "FCEUmm", "others": ["RANes"] },
