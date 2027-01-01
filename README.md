@@ -87,8 +87,8 @@ RetroArch covers most systems. PS2, GameCube and Wii need their own emulator.
 
 The app lists the emulators for the other systems. Checked December 31, 2026 against RetroAchievements' [emulator list](https://docs.retroachievements.org/general/emulator-support-and-issues), which may have changed since.
 
-- **Hardcore and softcore:** hardcore turns off cheats, rewind and loading save states. Softcore allows them and still earns achievements.
-- **Updates:** keep your emulator up to date. Achievements from an outdated one may count as softcore only.
+- **Hardcore and casual:** hardcore turns off cheats, rewind and loading save states. Casual allows them and still earns achievements. It used to be called softcore, and some emulators may still use that word.
+- **Updates:** keep your emulator up to date. Achievements from an outdated one may count as casual only.
 - **Dolphin:** turn off "Enable Dual Core", or achievements won't count.
 
 ## How it works

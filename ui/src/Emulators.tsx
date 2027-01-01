@@ -15,7 +15,7 @@ interface Emulator {
   runs: string[];
   /** Its names among Android's apps. */
   android?: string[];
-  /** null: RetroAchievements lists it for softcore only. */
+  /** null: RetroAchievements lists it for casual only. */
   hardcore: boolean | null;
   note?: string;
 }
@@ -189,7 +189,7 @@ export function PlayRow({ system, onOpen }: { system: string; onOpen: () => void
   );
 }
 
-const modes = (name: string) => (emulators[name].hardcore ? "Hardcore and softcore" : "Softcore only");
+const modes = (name: string) => (emulators[name].hardcore ? "Hardcore and casual" : "Casual only");
 
 function Row({ name, system, onOpen }: { name: string; system: string | null; onOpen: () => void }) {
   const { emus, state } = useApp();
@@ -326,8 +326,8 @@ function One(props: { name: string; system: System | null; more?: (name: string)
       <div className="cl md">
         <I n="check" />
         <span>
-          <b>Softcore</b>
-          <small>Allows them. Now also called casual.</small>
+          <b>Casual</b>
+          <small>Allows them. Used to be called softcore.</small>
         </span>
         {now(false)}
       </div>
