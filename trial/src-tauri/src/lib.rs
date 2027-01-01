@@ -2,9 +2,10 @@
 
 use companion_core::card::{self, Item, State as CardState};
 use companion_core::hash::{crc32, md5_hex, ra_hash};
+use companion_core::layouts::Layout;
 use companion_core::net::Net;
 use companion_core::rom::each_in_archive;
-use companion_core::store::{Settings, Store};
+use companion_core::store::Store;
 use companion_core::{patch, scan, Job};
 use serde::Serialize;
 use std::collections::BTreeMap;
@@ -222,15 +223,15 @@ fn write_and_check(cache: &Path, folder: &Path) -> anyhow::Result<Written> {
                 careful: true,
             }]
         };
-        let settings = Settings::default();
+        let layout = Layout::default();
         let job = Job { cancel: &AtomicBool::new(false), report: &|_, _| {} };
         let start = Instant::now();
-        let report = card::copy(&card::plan(item(), &ours, &settings)?, false, &job)?;
+        let report = card::copy(&card::plan(item(), &ours, &layout)?, false, &job)?;
         let seconds = start.elapsed().as_secs_f64();
         if let Some((_, why)) = report.failed.first() {
             anyhow::bail!("{why}");
         }
-        let again = card::plan(item(), &ours, &settings)?;
+        let again = card::plan(item(), &ours, &layout)?;
         anyhow::ensure!(
             report.copied == 1 && again.items[0].state == CardState::Same,
             "the copy doesn't match"
