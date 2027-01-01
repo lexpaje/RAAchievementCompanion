@@ -1,6 +1,7 @@
 // Updates the app for real on Windows: an app that was built to ask this script for updates finds a
 // new version, and is told to install it. Only for the build server, as it changes the app's settings.
-// Usage: node tools/try-update.mjs <app built with TASSEI_TEST_UPDATES=http://127.0.0.1:8123> <new app>
+// Usage: node tools/try-update.mjs config > <file>, for the settings to build that app with,
+//   then: node tools/try-update.mjs <app built with them and TASSEI_TEST_UPDATES=http://127.0.0.1:8123> <new app>
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
@@ -8,6 +9,13 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
+if (process.argv[2] === "config") {
+  // The page of this build can be reached from outside, so that this script can press its buttons.
+  const { app } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+  const windows = app.windows.map((w) => ({ ...w, additionalBrowserArgs: "--remote-debugging-port=9222" }));
+  console.log(JSON.stringify({ app: { windows } }));
+  process.exit(0);
+}
 if (!process.env.CI) throw new Error("This changes the app's settings on this computer");
 const [asks, next] = process.argv.slice(2);
 const body = readFileSync(next);
@@ -26,15 +34,16 @@ writeFileSync(join(settings, "settings.json"), JSON.stringify({ setup_done: true
 const app = join(mkdtempSync(join(tmpdir(), "tassei-")), "tassei-portable.exe");
 copyFileSync(asks, app);
 if (sum(readFileSync(app)) === sum(body)) throw new Error("Both apps are the same file");
-spawn(app, { stdio: "ignore", env: { ...process.env, WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=9222" } });
+spawn(app, { stdio: "ignore" });
 
 const until = async (what, test) => {
+  let why = "";
   for (let i = 0; i < 60; i++) {
-    const found = await Promise.resolve().then(test).catch(() => null);
+    const found = await Promise.resolve().then(test).catch((e) => ((why = e.cause ?? e), null));
     if (found) return console.log("ok:", what), found;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  console.error("MISSING:", what);
+  console.error("MISSING:", what, why);
   process.exit(1);
 };
 const page = await until("the page can be reached", async () => (await (await fetch("http://127.0.0.1:9222/json")).json()).find((p) => p.type === "page"));

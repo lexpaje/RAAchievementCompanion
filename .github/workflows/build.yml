@@ -55,7 +55,8 @@ jobs:
         env:
           TASSEI_TEST_UPDATES: http://127.0.0.1:8123
         run: |
-          npm run tauri build -- --no-bundle
+          node tools/try-update.mjs config | Out-File -Encoding ascii update-test.json
+          npm run tauri build -- --no-bundle --config "$PWD/update-test.json"
           if ($LASTEXITCODE) { exit $LASTEXITCODE }
           node tools/try-update.mjs target/release/tassei.exe tassei-portable.exe
       - if: failure() || contains(github.event.head_commit.message, '[pictures]')
