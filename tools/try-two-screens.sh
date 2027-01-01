@@ -16,6 +16,8 @@ logged() {
   for _ in $(seq 15); do [ "$(log | grep -c "$1")" -ge "${2:-1}" ] && ok "$1, ${2:-1} times" && return; sleep 2; done
   bad "$1, ${2:-1} times"
 }
+# Also keeps the log when the test takes too long.
+trap 'adb logcat -d > "$out/logcat.txt"; log | head -40; exit 1' TERM
 sdk=
 # What is written on the second screen. Up to Android 13 nothing tells, so there the pictures have to do.
 there() { [ "$sdk" -lt 36 ] || see "$1"; }

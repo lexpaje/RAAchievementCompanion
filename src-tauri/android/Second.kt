@@ -32,6 +32,7 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.appcompat.app.AppCompatActivity
+import androidx.core.view.ViewCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
@@ -281,15 +282,26 @@ object Second {
 
   private var writing = false
 
-  /** The touch may have brought Android's attention to the second screen, and it comes back only after a moment. */
+  /**
+   * The touch may have brought Android's attention to the second screen, and it comes back only after a moment.
+   * A keyboard asked for in that moment can be accepted and still not come, so this looks whether it did.
+   */
   private fun showKeyboard(main: WebView, keyboard: InputMethodManager, tries: Int) {
-    if (!writing || tries == 0) return
+    if (!writing) return
+    val there = ViewCompat.getRootWindowInsets(main)?.isVisible(WindowInsetsCompat.Type.ime()) == true
+    if (there || tries == 0) {
+      Log.i(TAG, "keyboard: ${if (there) "there" else "didn't come"}, $tries tries left")
+      return
+    }
     focusMain()
+    var asked = false
     if (owner?.hasWindowFocus() == true) {
       if (!main.hasFocus()) main.requestFocus()
-      if (keyboard.showSoftInput(main, 0)) return
+      asked = keyboard.showSoftInput(main, 0)
+      // Older versions can't tell whether it is there.
+      if (asked && Build.VERSION.SDK_INT < 30) return
     }
-    ui.postDelayed({ showKeyboard(main, keyboard, tries - 1) }, 150)
+    ui.postDelayed({ showKeyboard(main, keyboard, tries - 1) }, if (asked) 700 else 150)
   }
 
   /** Android can go on looking at the second screen for a while, or for good, and then buttons reach nothing. */
