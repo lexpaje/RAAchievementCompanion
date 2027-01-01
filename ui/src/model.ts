@@ -5,8 +5,10 @@ export type Group = "copy" | "can" | "did" | "no" | "unk";
 
 export interface Info {
   group: Group;
-  /** Every patch for this game. */
+  /** Every patch worth making for this game, and those made already. */
   offers: Offer[];
+  /** Subsets that only older emulators need a patch for. */
+  included: Offer[];
   /** Those the user hasn't made yet. */
   left: Offer[];
   copies: Game[];
@@ -51,6 +53,9 @@ export const groups: Record<Group, string> = {
   unk: "Not checked",
 };
 
+/** Whether newer emulators load this subset with the user's own file, which RetroAchievements must accept. */
+export const needless = (o: Offer, from: Game | null) => !!o.included && from?.status !== "other_version";
+
 /** What there is to know about each game's patches, by the game's id. */
 export function look(games: Game[], offers: Offer[] | null): Map<string, Info> {
   const by = new Map<number, Offer[]>();
@@ -62,11 +67,13 @@ export function look(games: Game[], offers: Offer[] | null): Map<string, Info> {
   return new Map(
     games.map((g) => {
       const mine = copies.get(g.id) ?? [];
-      const all = (g.patchable && !g.made_from && g.game_id !== null && by.get(g.game_id)) || [];
-      const left = all.filter((o) => !mine.some((c) => c.offer === o.file));
+      const every = (g.patchable && !g.made_from && g.game_id !== null && by.get(g.game_id)) || [];
+      const made = (o: Offer) => mine.some((c) => c.offer === o.file);
+      const all = every.filter((o) => !needless(o, g) || made(o));
+      const left = all.filter((o) => !made(o));
       const known = g.status !== "not_recognised" && g.status !== "not_checked";
       const group = g.made_from ? "copy" : left.length ? "can" : mine.length ? "did" : known && (offers || !g.patchable) ? "no" : "unk";
-      return [g.id, { group, offers: all, left, copies: mine }];
+      return [g.id, { group, offers: all, included: every.filter((o) => !all.includes(o)), left, copies: mine }];
     }),
   );
 }

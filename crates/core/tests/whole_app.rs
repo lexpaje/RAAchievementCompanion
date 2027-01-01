@@ -5,6 +5,7 @@ use companion_core::hash::{crc32, md5_hex, ra_hash};
 use companion_core::layouts::Layout;
 use companion_core::library::{Lists, PatchKind, PatchOption, Status};
 use companion_core::net::Net;
+use companion_core::offers::Included;
 use companion_core::popular::popular;
 use companion_core::rom::{each_in_archive, read_rom, MAX_ROM};
 use companion_core::scan::{drop_ignored, scan, Rom};
@@ -220,6 +221,21 @@ impl World {
         list(5, serde_json::json!([g(6, "The Test Saga", 10, &["00".repeat(16)])]));
         list(12, serde_json::json!([g(7, "Test Racer", 10, &[])]));
 
+        pages.insert(
+            "/v2/games?filter%5Bid%5D=4&include=achievementSets&page%5Bsize%5D=100".into(),
+            serde_json::json!({
+                "data": [{"type": "games", "id": "4", "attributes": {"title": "Test Kart"}, "relationships": {"achievementSets": {"data": [
+                    {"type": "achievement-sets", "id": "70"}, {"type": "achievement-sets", "id": "71"},
+                ]}}}],
+                "included": [
+                    {"type": "achievement-sets", "id": "70", "attributes": {"title": null, "types": [{"gameId": 4, "type": "core"}]}},
+                    {"type": "achievement-sets", "id": "71", "attributes": {"title": "Time Trials", "types": [{"gameId": 4, "type": "bonus"}]}},
+                ],
+            })
+            .to_string()
+            .into(),
+        );
+
         let mut hashes = |id: u32, rows: &[(&str, String, Option<&str>)]| {
             let rows: Vec<_> = rows
                 .iter()
@@ -267,6 +283,7 @@ impl World {
         let (base, log) = serve(pages);
         let mut net = Net::new();
         net.ra_base = format!("{base}/api");
+        net.ra_v2_base = format!("{base}/v2");
         net.patch_list = format!("{base}/list");
         net.dat_base = format!("{base}/dat");
         net.patch_base = format!("{base}/patches");
@@ -342,6 +359,11 @@ fn scan_patch_and_copy() {
     assert_eq!(of(1), [(PatchKind::Hack, "Test Quest: Remix")]);
     assert_eq!(of(3), [(PatchKind::Translation, "French")]);
     assert_eq!(of(4), [(PatchKind::Subset, "Time Trials (1)"), (PatchKind::Subset, "Time Trials (2)")]);
+    // This one comes with the original, which is remembered. It can still be made, for older emulators.
+    let included = |l: &Lists| l.offers().unwrap().iter().map(|o| o.included).collect::<Vec<_>>();
+    assert_eq!(included(&lists), [None, None, Some(Included::Bonus), Some(Included::Bonus)]);
+    assert_eq!(included(&Lists::cached(&w.net, &w.store, &roms)), included(&lists));
+    assert_eq!(w.log.lock().unwrap().iter().filter(|p| p.starts_with("/v2/")).count(), 1);
     let (o, hack) = make("2-Remix.zip", "Test Quest - Remix");
     let (hack, remix) = (hack.unwrap(), o.clone());
     assert_eq!((hack.file.as_str(), hack.patch.as_str()), ("NES/Hacks/Test Quest/2-Remix.zip", "Test Quest - Remix"));

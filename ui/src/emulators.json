@@ -1,6 +1,7 @@
 {
   "source": "https://docs.retroachievements.org/general/emulator-support-and-issues",
   "checked": "2026-12-31",
+  "loads_subsets": "RetroArch 1.22.1",
   "emulators": {
     "RetroArch": { "url": "https://www.retroarch.com/", "runs": ["windows", "android", "linux"], "android": ["com.retroarch", "com.retroarch.aarch64", "com.retroarch.ra32"], "hardcore": true },
     "ARMSX2": { "url": "https://armsx2.net/", "runs": ["android"], "android": ["come.nanodata.armsx2", "com.armsx2", "com.armsx2.nightly"], "hardcore": true },
