@@ -1,5 +1,5 @@
 import { useEffect, useRef, useSyncExternalStore } from "react";
-import { onSecond, second, typing } from "./second";
+import { isScribe, onSecond, second, typing } from "./second";
 
 /** The Android half of the app, in src-tauri/android/Device.kt. Missing on a computer. */
 interface Device {
@@ -114,7 +114,7 @@ export const useFocus = () =>
 function mark(e: HTMLElement | null) {
   for (const d of docs()) {
     d.querySelectorAll("[data-at]").forEach((x) => x !== e && x.removeAttribute("data-at"));
-    if (second() && e && d !== e.ownerDocument) (d.activeElement as HTMLElement | null)?.blur();
+    if (second() && e && d !== e.ownerDocument && d.activeElement && !isScribe(d.activeElement)) (d.activeElement as HTMLElement).blur();
   }
   if (second()) e?.setAttribute("data-at", "");
 }
@@ -134,9 +134,9 @@ const setGo = (yes: boolean) =>
   });
 function noticeFocus(event: Event) {
   const e = event.target as HTMLElement | null;
-  if (!e || !e.closest || e === e.ownerDocument.body) return;
+  if (!e || !e.closest || e === e.ownerDocument.body || isScribe(e)) return;
   mark(e);
-  if (!e.matches("input")) typing(false);
+  if (!e.matches("input")) typing(null);
   const page = e.closest(".page");
   if (!page) {
     setGo(false);
@@ -198,9 +198,10 @@ function listen(win: Window) {
       usesButtons(false);
       if (win === window) return;
       // A touch there means the buttons go on from there.
-      const at = (e.target as HTMLElement).closest<HTMLElement>("button, input, select, summary");
+      const on = e.target as HTMLElement;
+      const at = on.closest<HTMLElement>("button, input, select, summary") ?? on.closest("label")?.querySelector("input");
       if (at) put(at);
-      typing(!!at && at.matches("input"));
+      typing(at?.matches("input") ? (at as HTMLInputElement) : null);
     },
     true,
   );
@@ -286,7 +287,7 @@ export function press(button: Button): boolean {
         "showPicker" in list && !second() ? list.showPicker() : next(list);
       } else {
         at.click();
-        if (at.matches("input") && at.ownerDocument !== document) typing(true);
+        if (at.matches("input") && at.ownerDocument !== document) typing(at as HTMLInputElement);
       }
       return true;
     }

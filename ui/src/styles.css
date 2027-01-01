@@ -3157,3 +3157,6 @@ nav > .k {
 .scr.duo2.it .ip {
   padding: 24px 28px 20px;
 }
+
+/* Takes the keys for a field on the second screen. It has to be there, but not to be seen. */
+.scribe { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }

@@ -514,6 +514,24 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
   await start.pad("a");
   await start.see("Connect your account");
   await start.shot("35-account");
+  if (size === "android-duo") {
+    // The keys go to the first screen, and the text to the field on the second.
+    const check = (ok, what) => ok || errors.push(`android-duo: ${what}`);
+    const fields = start.other.locator("input");
+    await fields.nth(0).tap();
+    await start.page.bringToFront();
+    await start.page.keyboard.type("lantern");
+    check((await fields.nth(0).inputValue()) === "lantern", "typing doesn't reach the second screen");
+    await fields.nth(1).tap();
+    await start.page.keyboard.type("secret");
+    check((await fields.nth(1).inputValue()) === "secret" && (await fields.nth(0).inputValue()) === "lantern", "the second field gets the wrong text");
+    check(!(await start.other.locator(".go").isDisabled()), "the button doesn't notice the text");
+    await start.pad("b");
+    await start.see("How patching works");
+    check(!(await start.page.evaluate(() => document.activeElement.matches(".scribe"))), "the keyboard stays after B");
+    await start.pad("a");
+    await start.see("Connect your account");
+  }
   await start.pad("x");
   await start.see("Sign in to your emulator");
   await start.shot("36-emulator");

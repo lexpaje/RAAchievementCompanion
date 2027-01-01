@@ -267,28 +267,34 @@ object Second {
 
   // Keyboard
 
+  /** The keys stay with the first screen, also while someone types into a field on the second (ui/src/second.ts). */
+  fun typing(on: Boolean) = ui.post {
+    val main = page ?: return@post
+    val keyboard = main.context.getSystemService(InputMethodManager::class.java) ?: return@post
+    writing = on
+    if (!on) {
+      keyboard.hideSoftInputFromWindow(main.windowToken, 0)
+      return@post backToMain()
+    }
+    showKeyboard(main, keyboard, 10)
+  }
+
   private var writing = false
 
-  /** Buttons always go to the first screen. Only while someone types does the second one get the keys. */
-  fun typing(on: Boolean) = ui.post {
-    writing = on
-    val shown = presentation?.window
-    val at = view ?: return@post
-    val keyboard = at.context.getSystemService(InputMethodManager::class.java)
-    // An open keyboard would keep the keys, with no window left to give them to.
-    if (!on) keyboard?.hideSoftInputFromWindow(at.windowToken, 0)
-    if (shown != null) {
-      if (on) shown.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
-      else shown.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
+  /** The touch may have brought Android's attention to the second screen, and it comes back only after a moment. */
+  private fun showKeyboard(main: WebView, keyboard: InputMethodManager, tries: Int) {
+    if (!writing || tries == 0) return
+    focusMain()
+    if (owner?.hasWindowFocus() == true) {
+      if (!main.hasFocus()) main.requestFocus()
+      if (keyboard.showSoftInput(main, 0)) return
     }
-    if (!on) return@post backToMain()
-    at.requestFocus()
-    ui.postDelayed({ if (writing && view === at) keyboard?.showSoftInput(at, 0) }, 250)
+    ui.postDelayed({ showKeyboard(main, keyboard, tries - 1) }, 150)
   }
 
   /** Android can go on looking at the second screen for a while, or for good, and then buttons reach nothing. */
   private fun backToMain() {
-    for (wait in longArrayOf(150, 600)) ui.postDelayed({ if (started && !writing) focusMain() }, wait)
+    for (wait in longArrayOf(150, 600)) ui.postDelayed({ if (started) focusMain() }, wait)
   }
 
   /** After a touch on the second screen Android sends the buttons there. Take them back. */

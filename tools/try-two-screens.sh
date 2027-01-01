@@ -70,7 +70,7 @@ field() {
 }
 if [ "$sdk" -ge 33 ]; then
   field; shot 6-keyboard
-  adb shell input -d "$second" text lantern; sleep 1
+  adb shell input text lantern; sleep 1
   see "lantern"; shot 7-typed
   keys BUTTON_B; sleep 3; see "How patching works"
   shown && bad "keyboard closes"

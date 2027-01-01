@@ -128,6 +128,7 @@ jobs:
           # Two screens. Some systems show an app there as a presentation, others only as an activity.
           - { sdk: 28, size: 1920x1080, dpi: 400, two: presentation }
           - { sdk: 30, size: 1920x1080, dpi: 400, two: activity }
+          - { sdk: 33, size: 1920x1080, dpi: 400, two: presentation }
           - { sdk: 36, size: 1920x1080, dpi: 400, two: presentation }
           - { sdk: 36, size: 1920x1080, dpi: 400, two: activity }
     runs-on: ubuntu-latest
