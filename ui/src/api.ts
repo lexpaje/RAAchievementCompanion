@@ -129,6 +129,14 @@ export interface Snapshot {
   sent: Sent;
   /** The app runs on the handheld itself, so there is nothing to send. */
   here: boolean;
+  version: string;
+}
+
+/** A newer version of Tassei. */
+export interface Update {
+  version: string;
+  size: number;
+  page: string;
 }
 
 export interface Drive {
@@ -162,7 +170,7 @@ export interface Report {
 }
 
 export interface Progress {
-  task: "scan" | "lists" | "patch" | "copy";
+  task: "scan" | "lists" | "patch" | "copy" | "update";
   done: number;
   total: number;
 }
@@ -226,7 +234,11 @@ export const api = {
   achievements: (fresh: boolean) => invoke<Achievements | null>("achievements", { fresh }),
   gameAchievements: (gameId: number, earned: number) =>
     invoke<Achievement[]>("game_achievements", { gameId, earned }),
-  stop: (task: "scan" | "send") => invoke<void>("stop", { task }),
+  /** Asks at most once a day, or now when `fresh`. */
+  findUpdate: (fresh: boolean) => invoke<Update | null>("find_update", { fresh }),
+  /** Gives the downloaded file. On Windows the app closes instead and the new version opens. */
+  getUpdate: () => invoke<string>("get_update"),
+  stop: (task: "scan" | "send" | "update") => invoke<void>("stop", { task }),
 };
 
 /** The app fetches the picture once and then serves its own copy. */

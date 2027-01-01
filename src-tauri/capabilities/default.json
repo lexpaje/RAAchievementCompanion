@@ -29,6 +29,9 @@
           "url": "https://github.com/flyinghead/flycast/releases"
         },
         {
+          "url": "https://github.com/lexpaje/Tassei/releases/*"
+        },
+        {
           "url": "https://github.com/rafaelvcaetano/melonDS-android/releases"
         },
         {

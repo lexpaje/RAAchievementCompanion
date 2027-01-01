@@ -11,6 +11,7 @@ import { cardSays } from "./GamePage";
 import { Go, Held, I, Kv, Line, ListHints, Opt, Page } from "./kit";
 import { useKeyForm } from "./KeyForm";
 import { List } from "./List";
+import { short, UpdatesPage } from "./updates";
 
 interface Row {
   id: Setting;
@@ -22,7 +23,7 @@ interface Row {
 /** One row for each thing that can be changed, with its own page beside it. */
 export function SettingsPage({ onSelect }: { onSelect: (s: Setting) => void }) {
   const app = useApp();
-  const { state, setting, setOpen, cards, emus } = app;
+  const { state, setting, setOpen, cards, emus, updates } = app;
   const { settings } = state;
   const [folder, ...more] = settings.rom_folders;
   const found = emus.all && Object.keys(emus.all).length;
@@ -43,7 +44,12 @@ export function SettingsPage({ onSelect }: { onSelect: (s: Setting) => void }) {
     ...(device ? [{ id: "buttons", name: "Buttons", what: swapped() ? "B opens, A goes back" : "A opens, B goes back" } as Row] : []),
     ...(device?.hasSecond?.() ? [{ id: "screens", name: "Second screen", what: usesSecond() ? "Shows the game you choose" : "Not used" } as Row] : []),
     { id: "intro", name: "Introduction", what: "Shown the first time you open Tassei" },
-    { id: "about", name: "About", what: "Version 0.1, credits and licences" },
+    {
+      id: "updates",
+      name: "Updates",
+      what: updates.found ? `Tassei ${short(updates.found.version)} is available` : updates.found === null ? "There is no newer version" : "Not checked yet",
+    },
+    { id: "about", name: "About", what: `Version ${short(state.version)}, credits and licences` },
   ];
   const at = rows.find((r) => r.id === setting) ?? rows[0];
   return (
@@ -107,6 +113,8 @@ function One({ id }: { id: Setting }) {
       return <AddHandheld onBack={back} />;
     case "emus":
       return <EmulatorsPage onBack={back} />;
+    case "updates":
+      return <UpdatesPage onBack={back} />;
     case "about":
       return <About onBack={back} />;
     case "account":

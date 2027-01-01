@@ -6,6 +6,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.PackageInfo
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
@@ -21,8 +22,10 @@ import android.view.KeyEvent
 import android.view.MotionEvent
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import androidx.core.content.FileProvider
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import java.util.concurrent.ConcurrentHashMap
 
 /** What only Android can do: file access, drives and buttons. The page calls [Bridge]; buttons go to window.__pad. */
@@ -153,6 +156,15 @@ object Device {
       if (v.isPrimary) @Suppress("DEPRECATION") Environment.getExternalStorageDirectory().path else null
     }
 
+  /** Android 9 reads the key of a file only the old way. */
+  @Suppress("DEPRECATION")
+  private val signed = if (Build.VERSION.SDK_INT < 29) PackageManager.GET_SIGNATURES else PackageManager.GET_SIGNING_CERTIFICATES
+
+  @Suppress("DEPRECATION")
+  private fun signers(app: PackageInfo): Set<String> =
+    (if (Build.VERSION.SDK_INT < 29) app.signatures else app.signingInfo?.apkContentsSigners)
+      ?.mapNotNull { it?.toCharsString() }?.toSet() ?: emptySet()
+
   /** Called from the page, on a background thread. */
   class Bridge {
     @JavascriptInterface
@@ -212,6 +224,30 @@ object Device {
         )
         ui.postDelayed({ try { owner.unregisterReceiver(listener) } catch (_: IllegalArgumentException) {} }, 5000)
       }
+    }
+
+    /**
+     * Asks Android to install a new version of this app; Android then asks the user. Says "damaged"
+     * or "signature" when that can't work: Android only accepts an update signed with the same key.
+     */
+    @JavascriptInterface
+    fun install(path: String): String {
+      val owner = activity ?: return "damaged"
+      val apps = owner.packageManager
+      val new = apps.getPackageArchiveInfo(path, signed)
+      if (new?.packageName != owner.packageName) return "damaged"
+      // Should the key not be readable, then Android's own screen says what is wrong.
+      val key = signers(new)
+      val ours = signers(apps.getPackageInfo(owner.packageName, signed))
+      if (key.isNotEmpty() && key != ours) return "signature"
+      val file = FileProvider.getUriForFile(owner, "${owner.packageName}.fileprovider", File(path))
+      ui.post {
+        owner.startActivity(
+          Intent(Intent.ACTION_VIEW).setDataAndType(file, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK),
+        )
+      }
+      return ""
     }
 
     /** RetroArch's answer as a list of file names, or nothing while there is none. */

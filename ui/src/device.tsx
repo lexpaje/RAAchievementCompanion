@@ -9,6 +9,8 @@ interface Device {
   installed(packages: string): string;
   askForCores(app: string): void;
   cores(app: string): string;
+  /** Has Android install a new version. Says why when that can't work. */
+  install(path: string): "" | "damaged" | "signature";
   /** Whether there is another screen to use, now. */
   hasSecond?(): boolean;
   /** Asks for the other screen. The answer is window.__second.open, once it is there. */

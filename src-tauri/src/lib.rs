@@ -11,6 +11,7 @@ use companion_core::popular::{self, Popular};
 use companion_core::scan::{self, Rom};
 use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
+use companion_core::updates::{self, Update};
 use companion_core::{emulators, maker, Job};
 use anyhow::Context;
 use serde::Serialize;
@@ -27,6 +28,7 @@ struct App {
     data: Mutex<Data>,
     scan: Task,
     send: Task,
+    update: Task,
 }
 
 #[derive(Default, Clone)]
@@ -64,6 +66,7 @@ struct Snapshot {
     sent: BTreeMap<String, BTreeSet<String>>,
     /// The app runs on the handheld itself, so there is nothing to send.
     here: bool,
+    version: &'static str,
 }
 
 #[derive(Serialize)]
@@ -127,6 +130,7 @@ impl App {
             problems,
             sent: self.data().sent,
             here: cfg!(target_os = "android"),
+            version: updates::VERSION,
         }
     }
 
@@ -531,10 +535,72 @@ async fn remove_copy(app: State<'_, Arc<App>>, id: String, handheld: Option<Stri
     .await
 }
 
+/// Where the new version's file goes: beside the app on Windows, where it then takes the app's
+/// place, and in the app's own folder on Android, from which Android installs it.
+fn update_file(window: &AppHandle) -> anyhow::Result<PathBuf> {
+    if cfg!(target_os = "android") {
+        return Ok(window.path().app_cache_dir()?.join("update").join("Tassei.apk"));
+    }
+    let mut name = std::env::current_exe()?.into_os_string();
+    name.push(".new");
+    Ok(name.into())
+}
+
+/// A newer version of the app, if there is one.
+#[tauri::command]
+async fn find_update(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) -> Reply<Option<Update>> {
+    work(&app, move |app| {
+        let found = updates::find(&app.net, &app.store, updates::VERSION, updates::FILE, fresh)?;
+        if found.is_none() {
+            // What was downloaded is installed by now.
+            if let (Ok(_guard), Ok(file)) = (begin(&app.update), update_file(&window)) {
+                let _ = std::fs::remove_file(file);
+            }
+        }
+        Ok(found)
+    })
+    .await
+}
+
+/// Downloads and checks the new version. On Windows it then replaces the app and opens, and this
+/// one closes. On Android the page hands the file that this returns to Android.
+#[tauri::command]
+async fn get_update(window: AppHandle, app: State<'_, Arc<App>>) -> Reply<PathBuf> {
+    work(&app, move |app| {
+        let _guard = begin(&app.update)?;
+        // What was found earlier can have been replaced in the meantime.
+        let find = |fresh| updates::find(&app.net, &app.store, updates::VERSION, updates::FILE, fresh);
+        let update = find(true)
+            .or_else(|_| find(false))?
+            .context("You already have the newest version")?;
+        let file = update_file(&window)?;
+        tracked(&window, &app.update, "update", |job| {
+            job.progress(0, 1);
+            updates::download(&app.net, &update, &file, job)
+        })
+        .map_err(|e| match e.downcast_ref::<std::io::Error>() {
+            Some(io) if io.kind() == std::io::ErrorKind::PermissionDenied => {
+                anyhow::anyhow!("Tassei can't save files in its own folder. Move it to another folder, such as Documents, and try again")
+            }
+            _ => e,
+        })?;
+        // Installing closes the app, so never in the middle of a game.
+        let _busy = begin(&app.send).map_err(|_| anyhow::anyhow!("A game is being patched or copied. Try again when that is done"))?;
+        if cfg!(windows) {
+            let exe = std::env::current_exe()?;
+            updates::replace(&exe, &file, |new| std::process::Command::new(new).spawn().map(|_| ()))?;
+            window.exit(0);
+        }
+        Ok(file)
+    })
+    .await
+}
+
 #[tauri::command]
 fn stop(app: State<'_, Arc<App>>, task: String) {
     let task = match task.as_str() {
         "scan" => &app.scan,
+        "update" => &app.update,
         _ => &app.send,
     };
     task.cancel.store(true, Ordering::Relaxed);
@@ -597,7 +663,11 @@ pub fn run() {
                 data: Mutex::new(data),
                 scan: Task::default(),
                 send: Task::default(),
+                update: Task::default(),
             }));
+            if cfg!(windows) {
+                std::thread::spawn(|| std::env::current_exe().map(|app| updates::clean_up(&app)));
+            }
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -625,6 +695,8 @@ pub fn run() {
             patch_here,
             rom_folders,
             subfolders,
+            find_update,
+            get_update,
             stop
         ])
         .run(tauri::generate_context!())

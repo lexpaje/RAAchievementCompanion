@@ -15,6 +15,7 @@ pub mod rom;
 pub mod scan;
 pub mod store;
 pub mod systems;
+pub mod updates;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
