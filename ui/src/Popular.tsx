@@ -243,7 +243,7 @@ function PopularPage({ entry: { game: g, own } }: { entry: Entry }) {
         <div className="note mk3">
           <Sq k="no" />
           <span>
-            <b>Not in your folder</b>Tassei works only with games you own.
+            <b>Not in your folder</b>
           </span>
         </div>
       )}
