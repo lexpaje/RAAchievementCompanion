@@ -61,7 +61,8 @@ keys BUTTON_A; there "Connect your account"; shot 5-account
 shown() { adb shell dumpsys input_method | grep -q "mInputShown=true"; }
 field() {
   local at
-  at=$(tr '>' '\n' < "$out/ui.xml" | grep 'EditText' | head -1 | grep -o 'bounds="[^"]*"' | grep -o '[0-9]\+' | xargs)
+  # Not the tiny unseen field on the first screen, which takes the keys.
+  at=$(tr '>' '\n' < "$out/ui.xml" | grep 'EditText' | grep -o 'bounds="[^"]*"' | tr -c '0-9\n' ' ' | awk '$3 - $1 > 100 { print $1, $2, $3, $4; exit }')
   # shellcheck disable=SC2086
   set -- $at
   [ $# = 4 ] || { bad "a text field on the second screen"; return; }
@@ -78,6 +79,8 @@ if [ "$sdk" -ge 33 ]; then
   field; adb shell input keyevent BACK; sleep 2
   shown && bad "keyboard closes on Back"
   see "Connect your account"
+  adb shell input keyevent BACK; sleep 1; see "How patching works"
+  keys BUTTON_A; see "Connect your account"
 fi
 keys BUTTON_X; there "Sign in to your emulator"; shot 8-emulator
 keys BUTTON_A; sleep 4; shot 9-after

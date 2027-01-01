@@ -19,7 +19,9 @@ if "MANAGE_EXTERNAL_STORAGE" not in text:
     add('    <!-- AndroidTV support -->\n    <uses-feature',
         '    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />\n'
         '    <uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" android:maxSdkVersion="29" />\n\n')
-    add('        android:theme="@style', '        android:requestLegacyExternalStorage="true"\n        android:allowBackup="false"\n')
+    add('        android:theme="@style', '        android:requestLegacyExternalStorage="true"\n        android:allowBackup="false"\n'
+        # Android 16 would otherwise close things on Back by itself, without asking Device.kt.
+        '        android:enableOnBackInvokedCallback="false"\n')
     # Since Android 11 an app only sees the other apps that it names.
     emulators = json.load(open(sys.argv[2]))["emulators"].values()
     packages = [p for e in emulators for p in e.get("android", [])]
@@ -34,5 +36,6 @@ if "MANAGE_EXTERNAL_STORAGE" not in text:
     open(path, "w").write(text)
 PY
 grep -q 'android:allowBackup="false"' "$app/src/main/AndroidManifest.xml"
+grep -q 'android:enableOnBackInvokedCallback="false"' "$app/src/main/AndroidManifest.xml"
 grep -q 'android:name=".SecondActivity"' "$app/src/main/AndroidManifest.xml"
 grep -q '<package android:name="com.retroarch" />' "$app/src/main/AndroidManifest.xml"
