@@ -2,7 +2,10 @@
 
 Find the achievements in the games you already own, try ROM hacks, and put them on your handheld. For Windows and Android.
 
-> **In development.** There is no download yet. The first version, 0.1, will appear here once the whole app works.
+**[Download the latest version](https://github.com/lexpaje/Tassei/releases/latest)**
+
+- **Windows:** `tassei-portable.exe`. It needs no installation. Windows may warn that it doesn't know the app: choose **More info**, then **Run anyway**.
+- **Android 9 or newer, 64-bit:** the file ending in `_arm64.apk`. Open it on the handheld and allow the installation when Android asks.
 
 ![The Games screen: a list of games with their patches and progress, and the chosen game with its versions beside it](docs/images/games.png)
 
@@ -20,7 +23,7 @@ Unofficial: not affiliated with or endorsed by [RetroAchievements](https://retro
 
 ## Patches
 
-Patches are made by fans and come from RetroAchievements' collection. Tassei tells the kinds apart:
+Patches are made by fans and come from RetroAchievements' collection. Tassei groups them by kind:
 
 | Kind | What it is |
 | --- | --- |
