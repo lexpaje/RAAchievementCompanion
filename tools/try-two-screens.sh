@@ -2,11 +2,22 @@
 # Tries the app on an emulator with a second, simulated screen. Android draws that screen as a window over the first.
 # Usage: try-two-screens.sh <apk> <folder for pictures and logs> <size> <dpi> <presentation|activity>
 set -uo pipefail
+all=("$@")
 apk=$1 out=$2 how=$5
 app=io.github.lexpaje.tassei
 mkdir -p "$out"
 failed=0
-shot() { sleep 2; adb exec-out screencap -p > "$out/$1.png"; }
+# On a fresh emulator Google's own services can update themselves, and Android then closes every app that got
+# letters from them. That says nothing about Tassei, so start over, once. Any other end of the app is a failure.
+closed() {
+  [ -n "${pid:-}" ] && [ "$(adb shell pidof $app | tr -d '\r')" != "$pid" ] || return 0
+  adb logcat -d | grep -E "Killing $pid:$app.*depends on provider com.google.android.gms" || return 0
+  [ -z "${AGAIN:-}" ] || return 0
+  echo "Android closed the app together with Google's services. Starting over."
+  adb uninstall $app; adb shell 'rm -rf /sdcard/ROMs; settings delete global overlay_display_devices'
+  AGAIN=1 exec "$0" "${all[@]}"
+}
+shot() { closed; sleep 2; adb exec-out screencap -p > "$out/$1.png"; }
 keys() { for k in "$@"; do adb shell input gamepad keyevent "$k"; sleep 0.8; done; }
 ok() { echo "ok: $1"; }
 bad() { echo "MISSING: $1"; failed=1; }
@@ -24,11 +35,13 @@ there() { [ "$sdk" -lt 36 ] || see "$1"; }
 see() {
   [ "$sdk" -ge 30 ] || return 0
   for _ in $(seq 8); do
-    adb shell uiautomator dump --windows /sdcard/ui.xml > /dev/null 2>&1
+    # Without the old answer, which would stay when this one fails.
+    adb shell "rm -f /sdcard/ui.xml; uiautomator dump --windows /sdcard/ui.xml" > /dev/null 2>&1
     adb exec-out cat /sdcard/ui.xml > "$out/ui.xml"
     grep -qiF "$1" "$out/ui.xml" && ok "$1" && return
     sleep 2
   done
+  closed
   bad "$1"
   # What is there instead, so that the log of the run is enough to find out why.
   echo "  on the screens: $(grep -oE '(text|content-desc)="[^"]+"' "$out/ui.xml" | cut -d'"' -f2 | sort -u | head -30 | paste -sd'|')"
@@ -55,6 +68,7 @@ adb logcat -c
 start() { adb shell am start -W -n $app/.MainActivity "$@"; }
 start --ez only_activities "$([ "$how" = activity ] && echo true || echo false)"
 logged "the page has its window on display [0-9]*, $how"
+pid=$(adb shell pidof $app | tr -d '\r')
 there "What RetroAchievements is"; shot 1-intro
 second=$(log | grep -o 'display [0-9]*,' | tail -1 | grep -o '[0-9]*')
 echo "The second screen is display $second"
@@ -111,6 +125,6 @@ logged "the page has its window" 2; sleep 3; see "ROM folder"; shot 18-two-again
 adb logcat -d > "$out/logcat.txt"
 log | head -40
 # Crashes, also outside of Java, and apps that Android closed by itself.
-grep -E "FATAL|Fatal signal|ANR in|has died|Killing |lowmemorykiller|RustStdoutStderr|CONSOLE" "$out/logcat.txt" | grep -E "FATAL|ANR|tassei|webview|lowmemory|CONSOLE|Rust" | cut -c1-240 | tail -40
+grep -E "FATAL|Fatal signal|ANR in|has died|Killing |lowmemorykiller|RustStdoutStderr|CONSOLE" "$out/logcat.txt" | grep -E "FATAL|ANR|tassei|webview|lowmemory|CONSOLE|Rust" | grep -v s_gl | cut -c1-240 | tail -40
 adb shell pidof $app || { echo "The app closed by itself"; failed=1; }
 exit $failed
