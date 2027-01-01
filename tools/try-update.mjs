@@ -4,7 +4,7 @@
 //   then: node tools/try-update.mjs <app built with them and TASSEI_TEST_UPDATES=http://127.0.0.1:8123> <new app>
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -31,11 +31,14 @@ createServer((request, response) => {
 const settings = join(process.env.LOCALAPPDATA, "io.github.lexpaje.tassei");
 mkdirSync(settings, { recursive: true });
 writeFileSync(join(settings, "settings.json"), JSON.stringify({ setup_done: true }));
+// An app that was open here before may have asked GitHub, and that answer is kept for a day.
+rmSync(join(settings, "cache", "update.json"), { force: true });
 const app = join(mkdtempSync(join(tmpdir(), "tassei-")), "tassei-portable.exe");
 copyFileSync(asks, app);
 if (sum(readFileSync(app)) === sum(body)) throw new Error("Both apps are the same file");
 spawn(app, { stdio: "ignore" });
 
+let text;
 const until = async (what, test) => {
   let why = "";
   for (let i = 0; i < 60; i++) {
@@ -43,20 +46,22 @@ const until = async (what, test) => {
     if (found) return console.log("ok:", what), found;
     await new Promise((r) => setTimeout(r, 1000));
   }
-  console.error("MISSING:", what, why);
+  console.error("MISSING:", what, why, "\nOn the screen:", await text?.());
   process.exit(1);
 };
 const page = await until("the page can be reached", async () => (await (await fetch("http://127.0.0.1:9222/json")).json()).find((p) => p.type === "page"));
 const socket = new WebSocket(page.webSocketDebuggerUrl);
 await new Promise((open, fail) => ((socket.onopen = open), (socket.onerror = fail)));
 let id = 0;
-const press = (name) =>
+const ask = (expression) =>
   new Promise((done) => {
     const mine = ++id;
     socket.addEventListener("message", ({ data }) => JSON.parse(data).id === mine && done(JSON.parse(data).result?.result?.value));
-    const expression = `(() => { const b = [...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(name)}); b?.click(); return !!b; })()`;
     socket.send(JSON.stringify({ id: mine, method: "Runtime.evaluate", params: { expression } }));
+    setTimeout(done, 5000, null);
   });
+text = () => ask("document.body.innerText");
+const press = (name) => ask(`(() => { const b = [...document.querySelectorAll("button")].find((b) => b.textContent === ${JSON.stringify(name)}); b?.click(); return !!b; })()`);
 await until("the new version is announced", () => press("Show"));
 await until("it can be installed", () => press("Update to 9.9.9"));
 await until("the new version is in place", () => sum(readFileSync(app)) === sum(body));
