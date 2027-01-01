@@ -3,9 +3,10 @@ import { api, type Achievement, type Achievements, type Game, type Handheld, typ
 import type { EmuState } from "./Emulators";
 import type { Card, FlowControl } from "./flow";
 import type { Info, Scores } from "./model";
+import type { Updates } from "./updates";
 
 export type View = "games" | "discover" | "popular" | "mine" | "settings";
-export type Setting = "folder" | "account" | "add" | "emus" | "buttons" | "screens" | "intro" | "about" | `hand:${string}`;
+export type Setting = "folder" | "account" | "add" | "emus" | "buttons" | "screens" | "intro" | "updates" | "about" | `hand:${string}`;
 
 /** What every screen can see and do. */
 export interface App {
@@ -31,6 +32,7 @@ export interface App {
   isOn: (g: Game) => boolean;
   emus: EmuState;
   flow: FlowControl;
+  updates: Updates;
   view: View;
   /** The page covers the list, on small screens. */
   open: boolean;

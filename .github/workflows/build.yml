@@ -49,6 +49,16 @@ jobs:
           if ($app.HasExited) { throw "The app closed by itself with code $($app.ExitCode)" }
           if ($app.MainWindowTitle -ne "Tassei") { throw "No window opened" }
           Stop-Process $app
+      # A second app, which looks for updates on this computer instead of GitHub.
+      - name: Update it
+        shell: pwsh
+        env:
+          TASSEI_TEST_UPDATES: http://127.0.0.1:8123
+        run: |
+          node tools/try-update.mjs config | Out-File -Encoding ascii update-test.json
+          npm run tauri build -- --no-bundle --config "$PWD/update-test.json"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
+          node tools/try-update.mjs target/release/tassei.exe tassei-portable.exe
       - if: failure() || contains(github.event.head_commit.message, '[pictures]')
         uses: actions/upload-artifact@v7
         with:
@@ -84,18 +94,33 @@ jobs:
         run: |
           npx tauri android init --ci --skip-targets-install
           src-tauri/android/setup.sh
-          npx tauri android build --ci --apk --split-per-abi --target aarch64 --target x86_64
-      # Signed with a key made for this run only, so a newer build needs the older one uninstalled first.
+          npx tauri android build --ci --apk --split-per-abi --target aarch64
+          # The one for the tests looks for updates on the computer that it runs on.
+          TASSEI_TEST_UPDATES=http://10.0.2.2:8123 npx tauri android build --ci --apk --split-per-abi --target x86_64
+      # Android only updates an app that is signed with the same key. The lasting key is in the repository's
+      # secrets: ANDROID_KEY, a keystore in base64, and ANDROID_KEY_PASSWORD. Without them, and for the
+      # tests, a key is made for this run only, and a newer build needs the older one uninstalled first.
       - name: Sign them
+        env:
+          ANDROID_KEY: ${{ secrets.ANDROID_KEY }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
-          keytool -genkeypair -keystore /tmp/key.jks -storepass android -alias key -dname CN=Tassei -keyalg RSA -validity 10000
+          keytool -genkeypair -keystore /tmp/x86_64.jks -storepass android -alias key -dname CN=Tassei -keyalg RSA -validity 10000
+          cp /tmp/x86_64.jks /tmp/arm64.jks
+          if [ -n "$ANDROID_KEY" ]; then
+            base64 -d <<< "$ANDROID_KEY" > /tmp/arm64.jks
+          else
+            ANDROID_KEY_PASSWORD=android
+            echo "::notice::Signed with a key for this run only"
+          fi
           tools=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
           version=$(cargo pkgid -p companion-core | sed 's/.*[#@]//')
           mkdir -p apk emulator
           for abi in arm64 x86_64; do
             built=$(find src-tauri/gen/android/app/build/outputs/apk -path "*/$abi/*" -name '*.apk')
             to=$([ $abi = x86_64 ] && echo emulator || echo apk)
-            "$tools/apksigner" sign --ks /tmp/key.jks --ks-pass pass:android --out "$to/Tassei_${version}_$abi.apk" "$built"
+            [ $abi = x86_64 ] && export PASSWORD=android || export PASSWORD="$ANDROID_KEY_PASSWORD"
+            "$tools/apksigner" sign --ks "/tmp/$abi.jks" --ks-pass env:PASSWORD --out "$to/Tassei_${version}_$abi.apk" "$built"
           done
           rm -f apk/*.idsig emulator/*.idsig
           # The tests of the shared code, such as patching, to run on Android itself.
@@ -155,7 +180,7 @@ jobs:
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
           nohup "$ANDROID_HOME/emulator/emulator" -avd handheld -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > /tmp/emulator.log 2>&1 &
       - name: Use the app with its buttons
-        run: timeout 600 tools/${{ matrix.two && 'try-two-screens.sh' || 'try-on-android.sh' }} emulator/*.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }} ${{ matrix.two }}
+        run: timeout 900 tools/${{ matrix.two && 'try-two-screens.sh' || 'try-on-android.sh' }} emulator/*.apk /tmp/seen ${{ matrix.size }} ${{ matrix.dpi }} ${{ matrix.two }}
       - if: failure() || contains(github.event.head_commit.message, '[pictures]')
         uses: actions/upload-artifact@v7
         with:
