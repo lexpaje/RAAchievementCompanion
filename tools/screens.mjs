@@ -127,6 +127,7 @@ function fakeBackend({ data, first, here }) {
       emit({ task: "patch", done: 0, total: 0 }), await wait(300), emit({ task: "patch", done: 1, total: 2 }), await wait(700);
       return [make(offer), data.games];
     },
+    "plugin:opener|reveal_item_in_dir": ({ paths }) => void (window.__revealed = paths),
     remove_copy: ({ id }) => ((data.games = data.games.filter((g) => g.id !== id)), snapshot()),
     preview: ({ ids }) => ({ free: 101e9, items: ids.map((id, i) => ({ id, title: data.games.find((g) => g.id === id).title,
       folder: "Roms\\snes", size: 4e6, state: i % 9 === 8 ? "same" : i === 3 ? "different" : "new" })) }),
@@ -208,6 +209,18 @@ const crossed = (page) => page.evaluate(() => {
 });
 
 const only = process.argv[3];
+// A copy leaves "Can be patched" once it is made, and must still be shown.
+if (!only || only === "windows") {
+  const { page, press } = await open(1280, 800);
+  await page.locator(".chips button", { hasText: "Can be patched" }).first().click();
+  await page.locator(".row", { hasText: can[1].title }).first().click();
+  await page.getByRole("radio", { name: /flashing/ }).click();
+  await press(/^Patch a copy/);
+  await press("Show my new copy");
+  await page.waitForTimeout(500);
+  if (!(await page.getByText("Remove this copy").isVisible()) || !(await page.locator(".row.on.kid").isVisible())) errors.push("The new copy isn't shown when the list is filtered");
+  await page.close();
+}
 for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640], ["windows-narrow", 760, 520], ["windows-large", 1920, 1080]].filter(([s]) => !only || only === s)) {
   const { page, shot, press } = await open(w, h);
   const row = (name) => page.locator(".row", { hasText: name }).first().click();
@@ -227,6 +240,8 @@ for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640]
   await shot(`${size}-04-patching`);
   await page.waitForTimeout(1700);
   await shot(`${size}-05-ready`);
+  await press("Open its folder");
+  if (!(await page.evaluate(() => window.__revealed))) errors.push(`${size}: the folder didn't open`);
   await press("Show my new copy");
   await page.waitForTimeout(700);
   await shot(`${size}-06-copy`);

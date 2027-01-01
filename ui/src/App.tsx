@@ -25,6 +25,8 @@ export function App() {
   const [view, setView] = useState<View>("games");
   const [open, setOpen] = useState(false);
   const [selected, setSelected] = useState<string | null>(null);
+  /** A game that must be seen in the list, whatever it is narrowed to. New each time, so asking twice works. */
+  const [sought, setSought] = useState<{ id: string } | null>(null);
   const [setting, setSetting] = useState<Setting>("folder");
   const [scanning, setScanning] = useState(false);
   const [progress, setProgress] = useState<Progress | null>(null);
@@ -169,6 +171,7 @@ export function App() {
     chooseHand: (name) => (localStorage.setItem("handheld", name), setHandheld(name)),
     isOn: (g) => onHand.has(g.id),
     select: setSelected,
+    sought,
     goSetting: (s) => {
       flow.show(false);
       setSetting(s);
@@ -180,6 +183,7 @@ export function App() {
       flow.show(false);
       setView("games");
       setSelected(id);
+      setSought({ id });
       setOpen(true);
       enterPage();
     },
