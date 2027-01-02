@@ -2920,12 +2920,6 @@ dialog h1 {
     gap: 10px;
     font-size: 14px;
   }
-  .nar .chips .word {
-    display: none;
-  }
-  .nar .chips button.on .word {
-    display: inline;
-  }
 }
 @media (max-width: 1199px) {
   .win .tools {
@@ -3220,3 +3214,151 @@ nav > .k {
 
 /* Takes the keys for a field on the second screen. It has to be there, but not to be seen. */
 .scribe { position: fixed; left: 0; bottom: 0; width: 1px; height: 1px; padding: 0; border: 0; opacity: 0; pointer-events: none; }
+
+/* A narrow window: the tools stand under the tabs, and the filters keep their words. */
+.tools.under {
+  flex: none;
+  margin: 0;
+  padding: 0 var(--px);
+  height: 42px;
+  gap: 18px;
+}
+.win .tools.under .seek {
+  flex: 1;
+  width: auto;
+}
+.nar .chips {
+  height: auto;
+  min-height: 42px;
+  flex-wrap: wrap;
+}
+.nar:not(.solo) .chips {
+  font-size: 14px;
+  gap: 0;
+}
+.nar:not(.solo) .chips button {
+  padding: 0 7px;
+  gap: 5px;
+}
+.chips .rare {
+  display: none;
+}
+.nar.solo .chips .rare {
+  display: inline;
+}
+@media (min-width: 1400px) {
+  .win .chips .rare {
+    display: inline;
+  }
+}
+.solo.win .wide {
+  max-width: 920px;
+  width: 100%;
+  justify-self: center;
+}
+
+/* Words that do something are underlined, unless an arrow or a button's shape says so already. */
+.tr.lone {
+  text-decoration: underline;
+  text-decoration-thickness: 1.5px;
+  text-underline-offset: 3px;
+}
+summary {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+details[open] > summary .i {
+  transform: rotate(90deg);
+}
+
+/* What the mouse is over. */
+@media (hover: hover) {
+  .win nav > button:hover,
+  .win .tools button:hover,
+  .win .chips button:not(.on):hover {
+    color: var(--cream);
+  }
+  .win .chips button:not(.on):hover {
+    background: var(--lift);
+  }
+  .win .page .opt:hover,
+  .win .page .fh:hover,
+  .win .page .tr:not(.lone):not(:disabled):hover,
+  .win .page .cl:not(:disabled):hover,
+  .win .page .er:hover,
+  .win .page button.made:hover,
+  .win .page summary:hover {
+    background: #efe6d1;
+    box-shadow: -8px 0 #efe6d1, 8px 0 #efe6d1;
+  }
+  .win .page .tr.lone:not(:disabled):hover,
+  .win .lk:not(:disabled):hover {
+    text-decoration-thickness: 2.5px;
+  }
+  .win .go:not(:disabled):hover {
+    box-shadow: inset 0 0 0 2px var(--ink);
+  }
+  .win .go.ink:not(:disabled):hover {
+    background: #3a3029;
+    box-shadow: none;
+  }
+  .win .strip:hover .all,
+  .win .pg:hover .nm b {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+}
+
+/* Without the badges, the link says what it opens. */
+.strip .full {
+  display: none;
+}
+@media (max-height: 660px) {
+  .win .tall .strip .full {
+    display: inline;
+  }
+}
+
+/* My achievements: finished games have their names, and the name of a game opens it. */
+.shelf {
+  align-items: flex-start;
+}
+.shelf button {
+  width: 96px;
+}
+.and .shelf button {
+  width: 76px;
+}
+.shelf small {
+  overflow: hidden;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  line-height: 1.15;
+  overflow-wrap: break-word;
+}
+.pr {
+  grid-template-columns: minmax(0, 1fr) auto 64px;
+}
+.and .pr {
+  grid-template-columns: minmax(0, 1fr) auto 54px;
+}
+.pg {
+  display: grid;
+  grid-template-columns: 48px minmax(0, 1fr);
+  column-gap: 14px;
+  align-items: center;
+}
+.and .pg {
+  column-gap: 12px;
+}
+.pg.on,
+.pad .pg:focus {
+  outline: 3px solid var(--cream);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+.pad .mine:focus-within .pg.on:not(:focus) {
+  outline: 0;
+}

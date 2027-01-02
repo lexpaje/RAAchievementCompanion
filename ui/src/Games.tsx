@@ -15,6 +15,7 @@ import {
   kindSays,
   kindsIn,
   kindsMany,
+  madeWith,
   ownKinds,
   plain,
   region,
@@ -243,6 +244,20 @@ export function Games({ band }: { band: ReactNode }) {
       />
     </label>
   );
+  const narrow = look.name.includes("nar");
+  const order = (
+    <>
+      <Pop
+        label={sorts[sort]}
+        options={Object.entries(sorts) as [string, string][]}
+        value={sort}
+        onChoose={(v) => setSort(v as Sort)}
+      />
+      <button onClick={() => (setPicked(picked ? null : new Set()), setOpen(false))}>
+        {picked ? "Cancel" : "Select"}
+      </button>
+    </>
+  );
   return (
     <>
       <div className="left" ref={list}>
@@ -256,6 +271,7 @@ export function Games({ band }: { band: ReactNode }) {
             onChoose={setSystem}
             picture={(id) => id && <Console of={id} />}
           />
+          {narrow && order}
         </Nav>
         {searching && device ? (
           <div className="chips find">
@@ -274,22 +290,10 @@ export function Games({ band }: { band: ReactNode }) {
                 onClick={() => show(k)}
               >
                 {k !== "all" && <Sq k={groupMark[k]} />}
-                {k !== "unk" && <span className="word">{name}</span>} <b>{n.toLocaleString()}</b>
+                <span className={k === "unk" ? "word rare" : "word"}>{name}</span> <b>{n.toLocaleString()}</b>
               </button>
             ))}
-            {!device && (
-              <span className="tools">
-                <Pop
-                  label={sorts[sort]}
-                  options={Object.entries(sorts) as [string, string][]}
-                  value={sort}
-                  onChoose={(v) => setSort(v as Sort)}
-                />
-                <button onClick={() => (setPicked(picked ? null : new Set()), setOpen(false))}>
-                  {picked ? "Cancel" : "Select"}
-                </button>
-              </span>
-            )}
+            {!device && !narrow && <span className="tools">{order}</span>}
           </div>
         )}
         {(filter === "can" || filter === "did") && !searching && (
@@ -498,7 +502,8 @@ function GameRow({ game: g, info, kid, tick }: { game: Game; info: Info; kid: bo
   const { offers, state, scores, isOn, hand, info: all } = useApp();
   const { brief, bars } = useLook();
   const score = scoreOf(g, scores);
-  const kind = g.offer && offers?.find((o) => o.file === g.offer)?.kind;
+  const from = g.offer ? offers?.find((o) => o.file === g.offer) : undefined;
+  const kind = from?.kind;
   const left = kindsIn(info.left);
   const one = info.left.length === 1 ? kinds[left[0]] : `${info.left.length} ${kindsMany[left[0]]?.toLowerCase()}`;
   const heals = cure(g, info);
@@ -517,8 +522,8 @@ function GameRow({ game: g, info, kid, tick }: { game: Game; info: Info; kid: bo
           <span>
             {g.made_from
               ? kid
-                ? kind
-                  ? `${kinds[kind]}, patched copy`
+                ? from
+                  ? madeWith(from)
                   : "Patched copy"
                 : `Copy of ${g.original ? (state.games.find((o) => o.id === g.original)?.title ?? g.made_from) : g.made_from}`
               : [systemName(g, brief), region(g.tags)].filter(Boolean).join(", ")}

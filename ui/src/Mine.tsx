@@ -22,6 +22,7 @@ export function Mine() {
   const [chosen, setChosen] = useState<Chosen | null>(null);
   const played = (mine?.games ?? []).filter((g) => g.earned > 0).sort((a, b) => (b.last ?? "").localeCompare(a.last ?? ""));
   const done = played.filter(doneIn).sort((a, b) => Number(doneIn(b) === "hard") - Number(doneIn(a) === "hard"));
+  const mastered = done.filter((g) => doneIn(g) === "hard").length;
   const playing = played.filter((g) => !doneIn(g));
 
   if (!played.length) {
@@ -67,7 +68,7 @@ export function Mine() {
   const at: Chosen = chosen ?? { game: played.find((g) => g.game_id === last?.game_id) ?? played[0], badge: last ? { ...last } : null };
   const choose = (c: Chosen) => setChosen(c);
   const openIt = (c: Chosen) => (choose(c), setOpen(true), usingButtons() && enterPage());
-  const shelf = !device ? SHELF : look.solo ? 6 : look.bars ? 8 : 5;
+  const shelf = !device ? (!look.name.includes("nar") ? SHELF : look.solo ? 6 : 4) : look.solo ? 6 : look.bars ? 8 : 5;
   const n = look.name === "win fhd" ? 14 : look.name === "and duo1" ? 12 : look.name === "win" ? 9 : 7;
   const earned = played.reduce((sum, g) => sum + g.earned, 0);
   return (
@@ -90,13 +91,18 @@ export function Mine() {
             {done.length > 0 && (
               <>
                 <div className="gh">
-                  <b>Finished</b> <span>{done.length}</span>
+                  <b>Finished</b>{" "}
+                  <span>
+                    {[mastered && `${mastered.toLocaleString()} mastered`, done.length > mastered && `${(done.length - mastered).toLocaleString()} completed`]
+                      .filter(Boolean)
+                      .join(", ")}
+                  </span>
                 </div>
                 <div className="shelf">
                   {done.slice(0, every ? done.length : shelf).map((g, i) => (
                     <button
                       key={g.game_id}
-                      className={at.game === g && !at.badge ? "on" : ""}
+                      className={at.game.game_id === g.game_id && !at.badge ? "on" : ""}
                       aria-label={`${g.title}, ${doneIn(g) === "hard" ? "mastered" : "completed"}`}
                       title={g.title}
                       data-says="Show the game"
@@ -109,7 +115,7 @@ export function Mine() {
                           <Cup done={doneIn(g)!} />
                         </Icon>
                       </span>
-                      <small>{doneIn(g) === "hard" ? "Mastered" : "Completed"}</small>
+                      <small>{g.title}</small>
                     </button>
                   ))}
                 </div>
@@ -160,15 +166,24 @@ function Playing(props: { game: Played; n: number; at: Chosen; onChoose: (c: Cho
   const got = all?.filter((a) => a.date).sort((a, b) => a.date!.localeCompare(b.date!)) ?? [];
   // The newest ones, and at least one that is still to come.
   const row = [...got.slice(-(n - 1)), ...(all?.filter((a) => !a.date) ?? [])].slice(0, n);
-  const newest = got[got.length - 1];
-  const chosen = at.game === g ? (at.badge?.id ?? newest?.id) : null;
+  const mine = at.game.game_id === g.game_id;
+  const chosen = mine ? at.badge?.id : null;
   return (
     <div className="pr" ref={box}>
-      <Icon path={g.icon || null} />
-      <span className="nm">
-        <b>{g.title}</b>
-        <small>{g.last && day(g.last)}</small>
-      </span>
+      <button
+        className={mine && !at.badge ? "pg on" : "pg"}
+        data-says="Show the game"
+        onClick={() => props.onOpen({ game: g, badge: null })}
+        onFocus={() => usingButtons() && props.onChoose({ game: g, badge: null })}
+      >
+        <Cells>
+          <Icon path={g.icon || null} />
+          <span className="nm">
+            <b>{g.title}</b>
+            <small>{g.last && day(g.last)}</small>
+          </span>
+        </Cells>
+      </button>
       <span className="bds">
         {all?.length
           ? row.map((a) => (
@@ -193,7 +208,7 @@ function Playing(props: { game: Played; n: number; at: Chosen; onChoose: (c: Cho
 function MinePage({ at: { game: g, badge: a } }: { at: Chosen }) {
   const { mine, state, showGame, setOpen } = useApp();
   const all = useAchievements(a ? null : g.game_id, g.earned);
-  const mineToo = state.games.find((x) => x.game_id === g.game_id && x.status === "achievements");
+  const mineToo = state.games.find((x) => x.game_id === g.game_id && (x.status === "achievements" || x.status === "unverified"));
   const back = () => setOpen(false);
   const foot = mineToo ? (
     <Go look="ink" onClick={() => showGame(mineToo.id)}>

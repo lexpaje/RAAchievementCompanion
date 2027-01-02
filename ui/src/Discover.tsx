@@ -9,7 +9,7 @@ import { ChooseHand, Next, Strip } from "./GamePage";
 import { Pop, type Panel } from "./Games";
 import { Console, Go, Head, Held, I, Icon, Kv, Line, ListHints, Opt, Page, Recommended, Sq } from "./kit";
 import { List } from "./List";
-import { byTitle, fullName, kindOrder, kinds, kindSays, kindsMany, needless, ownKinds, plain, systemName } from "./model";
+import { byPlayers, byTitle, fullName, kindOrder, kinds, kindSays, kindsMany, needless, ownKinds, plain, systemName } from "./model";
 
 /** Whether it can be made now. */
 type State = "rec" | "can" | "did" | "no";
@@ -53,7 +53,7 @@ export function Discover({ band }: { band: ReactNode }) {
         return { offer, from, copy, state: copy ? "did" : !from ? "no" : offer.kind === "improvement" ? "rec" : "can" };
       })
       .filter((h) => h.copy || !needless(h.offer, h.from))
-      .sort((a, b) => kindOrder.indexOf(a.offer.kind) - kindOrder.indexOf(b.offer.kind) || byTitle(fullName(a.offer), fullName(b.offer)));
+      .sort((a, b) => kindOrder.indexOf(a.offer.kind) - kindOrder.indexOf(b.offer.kind) || byPlayers(a.offer, b.offer) || byTitle(fullName(a.offer), fullName(b.offer)));
   }, [offers, state.games, info]);
   const rows = useMemo(() => {
     const fits = hacks.filter(
@@ -75,10 +75,13 @@ export function Discover({ band }: { band: ReactNode }) {
 
   useEffect(() => setPanel((p) => (p === "view" ? p : null)), [selected]);
   const select = (h: Hack) => {
-    if (h === at) return;
-    flow.show(false);
+    if (h !== at) flow.show(false);
+    // Also when it is the first one already, as the order changes when player counts come in.
     setSelected(h.offer.file);
   };
+  // What is being made stays the chosen one when it moves to another group.
+  const making = flow.now?.offer?.file;
+  useEffect(() => void (making && setSelected(making)), [making]);
   const openPanel = (p: Panel) => (setPanel(p), setOpen(true), enterPage());
   const closePanel = () => {
     const was = panel;
@@ -114,6 +117,7 @@ export function Discover({ band }: { band: ReactNode }) {
       />
     </label>
   );
+  const counted = hacks.some((h) => h.offer.kind === "hack" && h.offer.players !== undefined);
   const what = (
     <p className="say">
       {filter === "all" ? "Patches made by fans, from RetroAchievements' collection." : kindSays[filter]}
@@ -164,7 +168,7 @@ export function Discover({ band }: { band: ReactNode }) {
               setOpen(true);
               if (usingButtons()) enterPage();
             }}
-            heading={(r) => (isHead(r) ? heads[r.head] : null)}
+            heading={(r) => (isHead(r) ? `${heads[r.head]}${filter === "hack" && counted ? ", most players first" : ""}` : null)}
             lead={what}
           >
             {(r) =>
