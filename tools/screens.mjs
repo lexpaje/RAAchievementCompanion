@@ -27,7 +27,7 @@ const games = Array.from({ length: 712 }, (_, i) => {
     id: `g${i}`, title, tags: status === "not_recognised" ? "" : ["(USA)", "(Europe)", "(Japan)"][i % 3],
     system: s.id, system_name: s.name, file: `${title}.zip`, path: `D:\\Games\\${s.id}\\${title}.zip`,
     size: 4e6 + i * 1000, status, by_name: s.id === "psx", game_id: status.startsWith("no") ? null : i + 1,
-    achievements: status === "no_achievements" || status === "not_recognised" ? 0 : 24 + ((i * 7) % 60), patchable: s.patchable, made_from: null, original: null, offer: null, patch: null, icon: i % 11 === 10 ? null : `/Images/${i % 15}.png`, error: null,
+    achievements: status === "no_achievements" || status === "not_recognised" ? 0 : 24 + ((i * 7) % 60), patchable: s.patchable, made_from: null, ours: false, original: null, offer: null, patch: null, icon: i % 11 === 10 ? null : `/Images/${i % 15}.png`, error: null,
   };
 }).sort((a, b) => a.title.localeCompare(b.title));
 const settings = {
@@ -54,9 +54,12 @@ for (const [g, name, included] of [[can[0], "Bonus", "bonus"], [can[0], "Low lev
 // Copies made before, two of them from one game.
 const copy = (o) => {
   const from = games.find((g) => g.game_id === o.original);
-  return { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: `${o.title} v1.2 (by Someone)`, file: `${o.title}.zip` };
+  return { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, ours: true, original: from.id, offer: o.file, patch: `${o.title} v1.2 (by Someone)`, file: `${o.title}.zip` };
 };
 games.push(...offers.filter((o) => o.original === can[8].game_id || o.original === can[9].game_id || o.name === "Remix 3" && o.original || o.name === "Remix 4" && o.original).map(copy));
+// A file that the user had already.
+const theirs = games.find((g) => g.made_from && g.title.endsWith("Remix 4")) ?? games.find((g) => g.made_from);
+theirs.ours = false;
 // From a server, because a test browser can't stand in for one in a window that a page opened.
 const pictures = createServer((ask, answer) => {
   const n = Number(/(\d+)\.png/.exec(ask.url)?.[1] ?? 0);
@@ -152,7 +155,7 @@ function fakeBackend({ data, first, here }) {
   };
   const make = (o) => {
     const from = data.games.find((g) => g.game_id === o.original);
-    data.games = [...data.games, { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, original: from.id, offer: o.file, patch: o.title }];
+    data.games = [...data.games, { ...from, id: `made-${o.file}`, title: o.title, tags: "", file: `${o.title}.zip`, game_id: o.game_id, achievements: o.achievements, status: "achievements", made_from: from.title, ours: true, original: from.id, offer: o.file, patch: o.title }];
     return `made-${o.file}`;
   };
   window.__TAURI_INTERNALS__ = {
@@ -459,6 +462,11 @@ if (!only || only === "subsets") {
   await page.locator(".row", { hasText: `${can[9].title}: Bonus` }).first().click();
   await see(page.getByText("Remove this copy").isVisible(), "a copy made before can't be removed");
   await shot("subsets-copy");
+  await find(theirs.title);
+  await page.locator(".row.kid", { hasText: theirs.title }).first().click();
+  await see(page.getByText("Tassei deletes only files").isVisible(), "the user's own file has no explanation");
+  await see(page.getByText("Remove this copy").isHidden(), "the user's own file can be removed");
+  await shot("own-file");
   await press("Discover");
   for (const [name, offered] of [["Speedrun", 1], ["Low level", 0], ["Other way", 1]]) {
     await page.getByLabel("Search patches").fill(name);

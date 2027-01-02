@@ -46,6 +46,8 @@ pub struct Game {
     pub patchable: bool,
     /// Made by this app; holds the name of the original.
     pub made_from: Option<String>,
+    /// The app wrote the file itself, so it may delete it.
+    pub ours: bool,
     /// The id of that original, while it is still there.
     pub original: Option<String>,
     /// The file in the collection it was made with.
@@ -279,6 +281,7 @@ impl Lists {
                 icon: icon(listed),
                 patchable: false,
                 made_from: Some(m.made_from.clone()),
+                ours: m.is_ours(),
                 original: roms.iter().find(|r| r.system_fits(&m.system) && r.stem() == m.made_from).map(|r| r.id.clone()),
                 offer: Some(m.file.clone()).filter(|f| !f.is_empty()),
                 patch: Some(m.patch.clone()).filter(|p| !p.is_empty()),
@@ -357,6 +360,7 @@ impl Lists {
             icon: icon(found),
             patchable: system.is_some_and(|s| s.patchable),
             made_from: None,
+            ours: false,
             original: None,
             offer: None,
             patch: None,

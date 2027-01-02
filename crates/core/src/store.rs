@@ -1,5 +1,6 @@
 //! Small JSON files in the app's data folder.
 
+use crate::copies::Origin;
 use crate::layouts::Layout;
 use anyhow::{Context, Result};
 use serde::{de::DeserializeOwned, Deserialize, Serialize};
@@ -42,7 +43,7 @@ pub struct Volume {
     pub total: u64,
 }
 
-/// A patched game the app made.
+/// A patched game the app made, or found already made. See `origin`.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Made {
     pub path: PathBuf,
@@ -57,6 +58,8 @@ pub struct Made {
     /// The patch's place in RetroAchievements' collection.
     #[serde(default)]
     pub file: String,
+    #[serde(default)]
+    pub origin: Origin,
 }
 
 impl Store {

@@ -12,7 +12,7 @@ use companion_core::scan::{self, Rom};
 use companion_core::store::{Handheld, Made, Settings, Store};
 use companion_core::systems::{System, SYSTEMS};
 use companion_core::updates::{self, Update};
-use companion_core::{emulators, maker, Job};
+use companion_core::{copies, emulators, maker, Job};
 use anyhow::Context;
 use serde::Serialize;
 use std::collections::{BTreeMap, BTreeSet, HashSet};
@@ -155,10 +155,28 @@ impl App {
         })?;
         let id = made_id(&made);
         let mut data = self.data.lock().unwrap();
-        data.made.retain(|m| made_id(m) != id);
-        data.made.push(made);
+        copies::remember(&mut data.made, made);
         self.store.save("made", &data.made)?;
         Ok(id)
+    }
+
+    /// Finds out, once, which of the copies that version 0.1.0 remembered the app made itself.
+    fn sort_out_copies(&self) -> anyhow::Result<()> {
+        let unknown = |m: &Made| m.origin == copies::Origin::Unknown;
+        let old = self.data().made.into_iter().filter(unknown);
+        let found: Vec<_> = old.map(|m| (copies::origin_of(&m.path), m.path)).collect();
+        let mut data = self.data.lock().unwrap();
+        let mut changed = false;
+        for m in data.made.iter_mut().filter(|m| unknown(m)) {
+            if let Some((origin, _)) = found.iter().find(|(_, path)| *path == m.path) {
+                m.origin = origin.clone();
+                changed |= !unknown(m);
+            }
+        }
+        if changed {
+            self.store.save("made", &data.made)?;
+        }
+        Ok(())
     }
 
     /// Remembers what is on a handheld's card.
@@ -309,6 +327,7 @@ async fn save_settings(app: State<'_, Arc<App>>, settings: Settings) -> Reply<()
 async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) -> Reply<Snapshot> {
     work(&app, move |app| {
         let _guard = begin(&app.scan)?;
+        app.sort_out_copies()?;
         let d = app.data();
         let mut roms = tracked(&window, &app.scan, "scan", |job| {
             scan::scan(&d.settings.rom_folders, d.roms.to_vec(), job)
@@ -519,7 +538,7 @@ async fn send(
 }
 
 /// Deletes a patched copy that the app made, and the one on the handheld's card when asked.
-/// Originals are never in the list this looks in.
+/// Files the user made are never deleted.
 #[tauri::command]
 async fn remove_copy(app: State<'_, Arc<App>>, id: String, handheld: Option<String>, card: Option<PathBuf>) -> Reply<Snapshot> {
     work(&app, move |app| {
@@ -527,15 +546,15 @@ async fn remove_copy(app: State<'_, Arc<App>>, id: String, handheld: Option<Stri
         let d = app.data();
         let made = d.made.iter().find(|m| made_id(m) == id).context("That copy isn't in the app any more")?;
         anyhow::ensure!(!d.roms.iter().any(|r| r.path == made.path), "That file isn't a copy the app made");
+        // Before anything is deleted, on the card too.
+        copies::check(made)?;
         if let (Some(handheld), Some(card)) = (handheld, card) {
             for item in app.items(std::slice::from_ref(&id)) {
                 card::remove(item, &card, &app.layout(&handheld)?)?;
             }
             app.seen(&handheld, &[], std::slice::from_ref(&id))?;
         }
-        if made.path.exists() {
-            std::fs::remove_file(&made.path).context("Couldn't remove the copy")?;
-        }
+        copies::remove(made)?;
         {
             let mut data = app.data.lock().unwrap();
             data.made.retain(|m| made_id(m) != id);

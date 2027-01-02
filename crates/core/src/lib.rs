@@ -1,6 +1,7 @@
 //! Everything the app does, without the window.
 
 pub mod card;
+pub mod copies;
 pub mod emulators;
 pub mod hash;
 pub mod layouts;
