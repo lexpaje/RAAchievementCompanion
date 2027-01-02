@@ -53,12 +53,13 @@ pub fn make(
         .filter(|r| !r.prints.is_empty())
         .filter(|r| r.system_fits(system.id))
         .collect();
-    let tries = candidates(&patches, &clues, &pool, option);
+    let tries = candidates(&patches, &clues, &pool, lists, option);
 
     let work = store.dir("work")?;
+    // Whether a patch was applied to the very file it names.
     let mut applied = false;
     let mut loaded: Option<(&str, Vec<u8>)> = None;
-    for (n, &(p, rom, variant)) in tries.iter().enumerate() {
+    for (n, &(p, rom, variant, exact)) in tries.iter().enumerate() {
         job.check()?;
         // Two steps for each try: patching, then checking.
         job.progress(2 * n, 2 * tries.len());
@@ -73,7 +74,7 @@ pub fn make(
         let Ok(mut result) = patch::apply(&patches[p].data, &source, &work) else {
             continue;
         };
-        applied = true;
+        applied |= exact;
         job.progress(2 * n + 1, 2 * tries.len());
         if variant == Variant::NesNoHeader && !result.starts_with(b"NES\x1a") {
             // Emulators need the header the patch was made without.
@@ -120,7 +121,7 @@ pub fn make(
     if applied {
         bail!("The patched game didn't match the version RetroAchievements accepts, so it was thrown away");
     }
-    match needed(&patches, &clues, lists, system.id) {
+    match needed(&patches, &clues, &pool, lists, system.id) {
         Some(name) => bail!("This patch needs “{name}”, which isn't in your ROM folders"),
         None => bail!("None of your {} games fit this patch", system.name),
     }
@@ -161,15 +162,24 @@ fn open(archive: &Path) -> Result<(Vec<PatchFile>, Clues)> {
     Ok((patches, clues))
 }
 
-/// Which patch to try on which ROM, best guesses first.
+/// Which patch to try on which ROM, best guesses first, and whether the ROM is the one it names.
+/// IPS and xDelta patches don't record their original, so a guess proves nothing by itself: only
+/// the checksum of the result does.
 fn candidates<'a>(
     patches: &[PatchFile],
     clues: &Clues,
     pool: &[&'a Rom],
+    lists: &Lists,
     option: &PatchOption,
-) -> Vec<(usize, &'a Rom, Variant)> {
+) -> Vec<(usize, &'a Rom, Variant, bool)> {
     let wanted = key(&tidy(&option.game_title));
     let base_title = crate::names::subset(&option.game_title).map(|(b, _)| key(b));
+    // The user's versions of the game that the app offers this patch for.
+    let offered: HashSet<&str> = pool
+        .iter()
+        .filter(|r| option.original.is_some() && lists.identify(r).game_id == option.original)
+        .map(|r| r.id.as_str())
+        .collect();
     let mut ranked = Vec::new();
     for (i, p) in patches.iter().enumerate() {
         let source = patch::source_crc(&p.data);
@@ -183,6 +193,7 @@ fn candidates<'a>(
                     Some(crc) if crc == print.crc => 0,
                     Some(_) => continue,
                     None if clues.crcs.contains(&print.crc) || clues.md5s.contains(&print.md5) => 1,
+                    None if offered.contains(rom.id.as_str()) => 2,
                     None if clues.text.contains(&rom.stem().to_lowercase()) => 3,
                     None if rom_key == wanted || base_title.as_ref() == Some(&rom_key) => 4,
                     None if name.len() >= 4
@@ -198,19 +209,20 @@ fn candidates<'a>(
     }
     // Keep attempts on one ROM together, so it is read once.
     ranked.sort_by(|a, b| (a.0, &a.2.id, a.1).cmp(&(b.0, &b.2.id, b.1)));
-    // An exact match is never cut off; guesses are.
-    let exact = ranked.iter().filter(|r| r.0 <= 1).count();
-    ranked.truncate(exact.max(MAX_TRIES));
-    ranked.into_iter().map(|(_, i, r, v)| (i, r, v)).collect()
+    // An exact match and the offered game are never cut off; other guesses are.
+    let sure = ranked.iter().filter(|r| r.0 <= 2).count();
+    ranked.truncate(sure.max(MAX_TRIES));
+    ranked.into_iter().map(|(rank, i, r, v)| (i, r, v, rank <= 1)).collect()
 }
 
 /// The original's name, to tell the user what is missing.
-fn needed(patches: &[PatchFile], clues: &Clues, lists: &Lists, system: &str) -> Option<String> {
+fn needed(patches: &[PatchFile], clues: &Clues, pool: &[&Rom], lists: &Lists, system: &str) -> Option<String> {
     let dat = lists.dat(system)?;
     patches
         .iter()
         .filter_map(|p| patch::source_crc(&p.data))
         .chain(clues.crcs.iter().copied())
+        .filter(|crc| !pool.iter().any(|r| r.prints.iter().any(|p| p.crc == *crc)))
         .find_map(|crc| dat.by_crc(crc))
         .map(|r| r.game.clone())
 }
@@ -285,6 +297,7 @@ mod tests {
             system: "nds".into(),
             game_id: 1,
             game_title: game.into(),
+            original: None,
             md5: String::new(),
             name: String::new(),
             url: String::new(),
