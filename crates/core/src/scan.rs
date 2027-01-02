@@ -70,14 +70,25 @@ struct Found {
     label: String,
 }
 
-pub fn scan(roots: &[PathBuf], previous: Vec<Rom>, job: &Job) -> Result<Vec<Rom>> {
+/// Reads the folders that can be opened. Also returns those that can't, such as one on an SD card
+/// that is out: their games stay as they were in `previous`.
+pub fn scan(roots: &[PathBuf], previous: Vec<Rom>, job: &Job) -> Result<(Vec<Rom>, Vec<PathBuf>)> {
+    let (there, missing): (Vec<&PathBuf>, Vec<&PathBuf>) =
+        roots.iter().partition(|r| std::fs::read_dir(r).is_ok());
     let mut files = Vec::new();
-    for root in roots {
-        anyhow::ensure!(root.is_dir(), "The folder {} can't be opened", root.display());
+    for root in there {
         find(root, &mut files);
     }
     let mut seen = HashSet::new();
     files.retain(|f| seen.insert(f.path.clone()));
+
+    // One chosen folder can hold another, so the closest one decides.
+    let root_of = |path: &Path| roots.iter().filter(|r| path.starts_with(r)).max_by_key(|r| r.components().count());
+    let kept: Vec<Rom> = previous
+        .iter()
+        .filter(|r| root_of(&r.path).is_some_and(|root| missing.contains(&root)))
+        .cloned()
+        .collect();
 
     let mut known: HashMap<PathBuf, Vec<Rom>> = HashMap::new();
     for r in previous {
@@ -105,8 +116,19 @@ pub fn scan(roots: &[PathBuf], previous: Vec<Rom>, job: &Job) -> Result<Vec<Rom>
     });
     job.check()?;
     let mut roms = out.into_inner().unwrap();
+    roms.extend(kept);
     roms.sort_by(|a, b| (&a.path, &a.inner).cmp(&(&b.path, &b.inner)));
-    Ok(roms)
+    Ok((roms, missing.into_iter().cloned().collect()))
+}
+
+/// Tells the user which folders `scan` couldn't open.
+pub fn missing_note(missing: &[PathBuf]) -> Option<String> {
+    let names: Vec<String> = missing.iter().map(|m| m.display().to_string()).collect();
+    match names.as_slice() {
+        [] => None,
+        [one] => Some(format!("The folder {one} can't be opened, so its games weren't checked.")),
+        all => Some(format!("These folders can't be opened, so their games weren't checked: {}.", all.join(", "))),
+    }
 }
 
 fn find(root: &Path, out: &mut Vec<Found>) {

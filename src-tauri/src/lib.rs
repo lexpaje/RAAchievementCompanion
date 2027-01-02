@@ -310,7 +310,7 @@ async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) ->
     work(&app, move |app| {
         let _guard = begin(&app.scan)?;
         let d = app.data();
-        let mut roms = tracked(&window, &app.scan, "scan", |job| {
+        let (mut roms, missing) = tracked(&window, &app.scan, "scan", |job| {
             scan::scan(&d.settings.rom_folders, d.roms.to_vec(), job)
         })?;
         // Patched games are listed separately, even when they sit inside a ROM folder.
@@ -318,9 +318,16 @@ async fn scan_games(window: AppHandle, app: State<'_, Arc<App>>, fresh: bool) ->
         roms.retain(|r| !made.contains(&r.path));
         app.store.save("roms", &roms)?;
         let key = secret::get();
-        let (lists, problems) = tracked(&window, &app.scan, "lists", |job| {
+        let (lists, mut problems) = tracked(&window, &app.scan, "lists", |job| {
             Lists::load(&app.net, &app.store, &roms, key.as_deref(), fresh, job)
         })?;
+        if let Some(mut note) = scan::missing_note(&missing) {
+            // The window shows only the first problem, and a folder can be away for long.
+            if let Some(other) = problems.first() {
+                note = format!("{note} {other}");
+            }
+            problems.insert(0, note);
+        }
         {
             let mut data = app.data.lock().unwrap();
             data.roms = Arc::new(roms);
