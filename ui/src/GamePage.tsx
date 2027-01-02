@@ -299,7 +299,11 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
     foot = (
       <>
         {where}
-        <Line onClick={() => onPanel("remove")}>Remove this copy</Line>
+        {g.ours ? (
+          <Line onClick={() => onPanel("remove")}>Remove this copy</Line>
+        ) : (
+          <p className="tip">Tassei deletes only files it is sure it made. If you don’t need {g.file}, delete it yourself.</p>
+        )}
         {sendIt}
       </>
     );

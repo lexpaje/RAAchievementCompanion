@@ -10,7 +10,8 @@ use companion_core::popular::popular;
 use companion_core::rom::{each_in_archive, read_rom, MAX_ROM};
 use companion_core::scan::{drop_ignored, scan, Rom};
 use companion_core::store::Store;
-use companion_core::{maker, updates, Job};
+use companion_core::copies::{self, Origin};
+use companion_core::{maker, store, updates, Job};
 use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
@@ -476,6 +477,80 @@ fn scan_patch_and_copy() {
         fs::remove_file(&m.path).unwrap();
     }
     assert_eq!(snapshot(&w.dir.path().join("roms")), before, "originals must never change");
+}
+
+#[test]
+fn only_files_the_app_made_are_deleted() {
+    let w = World::new();
+    let roms = w.scan(vec![]);
+    let (lists, _) = w.lists(&roms, Some("good"));
+    let offers = lists.offers().unwrap();
+    let make = |file: &str| {
+        let offer = offers.iter().find(|o| o.file.ends_with(file)).unwrap();
+        let option = lists.patches(offer, &w.net, &w.store, "good").unwrap().remove(0);
+        maker::make(&option, &roms, &lists, &w.net, &w.store, &job(&NO)).unwrap()
+    };
+
+    // The app's own copies can go, also after making them again.
+    let (zipped, plain) = (make("2-Remix.zip"), make("5-Time.zip"));
+    let game = read_rom(&zipped.path, Some("Test Quest - Remix.nes")).unwrap();
+    let mut list = vec![];
+    for made in [&zipped, &plain] {
+        copies::remember(&mut list, made.clone());
+        assert!(made.is_ours());
+    }
+    copies::remember(&mut list, make("2-Remix.zip"));
+    assert_eq!((list.len(), list[1].is_ours()), (2, true));
+    assert!(lists.games(&roms, &list).iter().filter(|g| g.made_from.is_some()).all(|g| g.ours));
+
+    // What version 0.1.0 remembered: a zip shows who made it, a game without one doesn't.
+    let old = |made: &store::Made| {
+        let mut saved = serde_json::to_value(made).unwrap();
+        saved.as_object_mut().unwrap().remove("origin");
+        serde_json::from_value::<store::Made>(saved).unwrap()
+    };
+    assert_eq!(old(&zipped).origin, Origin::Unknown);
+    assert!(copies::remove(&old(&zipped)).is_err());
+    assert_eq!(copies::origin_of(&zipped.path), zipped.origin);
+    assert_eq!(copies::origin_of(&plain.path), Origin::User);
+
+    // The user adds a save to the app's zip: now it holds something of theirs.
+    let theirs = zip_of(&[("Test Quest - Remix.nes", &game), ("Test Quest - Remix.sav", b"save")]);
+    fs::write(&zipped.path, &theirs).unwrap();
+    assert!(copies::remove(&list[1]).is_err());
+    assert_eq!(copies::origin_of(&zipped.path), Origin::User);
+    assert_eq!(fs::read(&zipped.path).unwrap(), theirs);
+
+    for made in [&zipped, &plain] {
+        fs::remove_file(&made.path).unwrap();
+        assert_eq!(copies::origin_of(&made.path), Origin::Unknown, "perhaps on a card that isn't in");
+        assert!(copies::remove(made).is_ok(), "a file that is gone can be forgotten");
+    }
+
+    // The user had patched the games already: the app uses those files but never deletes them.
+    let own = fs::read(w.dir.path().join("roms/n64/Test Kart (USA).v64")).unwrap();
+    let mut own: Vec<u8> = own.chunks(2).flat_map(|c| [c[1], c[0]]).collect();
+    own[100] ^= 1;
+    fs::write(&zipped.path, &theirs).unwrap();
+    fs::write(&plain.path, &own).unwrap();
+    let mut list = vec![];
+    for (file, path, data) in [("2-Remix.zip", &zipped.path, &theirs), ("5-Time.zip", &plain.path, &own)] {
+        for _ in 0..2 {
+            copies::remember(&mut list, make(file));
+            let made = list.last().unwrap();
+            assert_eq!((&made.path, &made.origin), (path, &Origin::User));
+            assert!(copies::remove(made).is_err());
+            assert!(copies::remove(&old(made)).is_err());
+        }
+        assert_eq!(&fs::read(path).unwrap(), data);
+    }
+    assert!(lists.games(&roms, &list).iter().all(|g| !g.ours));
+
+    // A copy the app did write is deleted.
+    fs::remove_file(&zipped.path).unwrap();
+    let made = make("2-Remix.zip");
+    copies::remove(&made).unwrap();
+    assert!(!made.path.exists());
 }
 
 #[test]

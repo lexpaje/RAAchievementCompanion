@@ -24,6 +24,8 @@ export interface Game {
   icon: string | null;
   patchable: boolean;
   made_from: string | null;
+  /** Tassei wrote the file itself, so it may delete it. */
+  ours: boolean;
   /** The id of the game it was made from, while that is still there. */
   original: string | null;
   /** The offer it was made with. */

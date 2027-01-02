@@ -1,7 +1,8 @@
 //! Making a patched copy: find the original, patch it, and keep the result only if
 //! RetroAchievements would accept it.
 
-use crate::hash::ra_hash;
+use crate::copies::Origin;
+use crate::hash::{md5_hex, ra_hash};
 use crate::library::{tidy, Lists, PatchKind, PatchOption};
 use crate::names::{key, labelled, plain, safe_file_name, tag_list};
 use crate::net::Net;
@@ -97,6 +98,7 @@ pub fn make(
         let zipped = rom.inner.is_some();
         let file = if zipped { format!("{}.zip", rom::stem_of(&name)) } else { name };
         let path = free_path(folder, &file, console, &option.md5);
+        let mut origin = Origin::User;
         if !path.exists() {
             if zipped {
                 // The game inside is called the same as its zip.
@@ -104,6 +106,7 @@ pub fn make(
             }
             write_atomic(&path, &result)
                 .with_context(|| format!("Couldn't save the patched game in {}", folder.display()))?;
+            origin = Origin::App(md5_hex(&result));
         }
         return Ok(Made {
             path,
@@ -114,6 +117,7 @@ pub fn make(
             made_from: rom.stem(),
             patch: patches[p].name.clone(),
             file: option.file.clone(),
+            origin,
         });
     }
 
