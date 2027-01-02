@@ -120,7 +120,7 @@ function fakeBackend({ data, first, here }) {
     drives: () => [{ path: "F:\\", name: "SD CARD", total: 256e9, free: 101e9, removable: true }],
     unreadable_cards: () => data.blocked ?? [], card_layout: () => null,
     achievements: () => ({ points: 1200, softcore_points: 40, recent: list(1, 5).slice(0, 5).map((a) => ({ ...a, game_id: 1, game_title: "Amber Trail" })), games: data.games.filter((g) => g.game_id && g.status === "achievements")
-      .map((g, i) => ({ game_id: g.game_id, title: g.title, system_name: g.system_name, icon: g.icon ?? "", award: i % 2 ? "mastered" : "completed", last: `2026-01-0${1 + (i % 9)} 10:00:00`, earned: i % 5 === 4 ? g.achievements : (i * 13) % g.achievements, total: g.achievements })) }),
+      .map((g, i) => ({ game_id: g.game_id, title: g.title, system_name: g.system_name, icon: g.icon ?? "", award: i % 2 ? "mastered" : "completed", last: `2026-01-0${1 + (i % 9)}T10:00:00+00:00`, earned: i % 5 === 4 ? g.achievements : (i * 13) % g.achievements, total: g.achievements })) }),
     game_achievements: ({ gameId, earned }) => list(gameId, earned),
     rom_folders: () => [{ root: "/storage/1A2B-3C4D/ROMs", systems: 8 }],
     subfolders: ({ path }) => ["Download", "Music", "ROMs"].map((n) => `${path}/${n}`),
@@ -177,6 +177,7 @@ const open = async (w, h, first = false) => {
     await page.screenshot({ path: `${out}/${name}.png` });
     if (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth)) errors.push(`${name} scrolls sideways`);
     for (const t of await crossed(page)) errors.push(`${name}: "${t}" runs into a progress bar`);
+    if (await undated(page)) errors.push(`${name}: shows "Invalid Date"`);
   };
   const press = (name) => page.getByRole("button", { name }).first().click();
   return { page, shot, press };
@@ -190,6 +191,9 @@ const release = async (page, back = true) => {
   }, back);
   await page.waitForTimeout(400);
 };
+
+/** A date in a form that the app can't read. */
+const undated = (page) => page.getByText("Invalid Date").count();
 
 /** Text that shows on top of a progress bar. */
 const crossed = (page) => page.evaluate(() => {
@@ -516,6 +520,7 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
       for (const p of other ? [page, other] : [page]) {
         if (await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1)) errors.push(`${size}-${name} scrolls sideways`);
         for (const t of await crossed(p)) errors.push(`${size}-${name}: "${t}" runs into a progress bar`);
+        if (await undated(p)) errors.push(`${size}-${name}: shows "Invalid Date"`);
       }
     };
     const pad = async (...buttons) => {

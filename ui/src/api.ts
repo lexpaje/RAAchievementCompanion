@@ -261,6 +261,9 @@ export function size(bytes: number): string {
 export const count = (n: number, one: string, many = `${one}s`) =>
   `${n.toLocaleString()} ${n === 1 ? one : many}`;
 
-/** The date only, in the user's own form. The server's times are in UTC. */
+/**
+ * The date only, in the user's own form. The server writes its times in UTC, either as
+ * "2026-12-31 13:00:00" or with the time zone, as "2026-12-31T13:00:00+00:00".
+ */
 export const day = (date: string) =>
-  new Date(`${date.replace(" ", "T")}Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+  new Date(/(Z|[+-]\d\d:?\d\d)$/.test(date) ? date : `${date.replace(" ", "T")}Z`).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
