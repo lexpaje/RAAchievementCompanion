@@ -8,7 +8,7 @@ import list from "./emulators.json";
 import { FlowPage, sentence } from "./flow";
 import type { Panel } from "./Games";
 import { Badge, Bar, Cells, Console, Cup, Fold, Go, Head, Held, I, Icon, Kv, Line, Opt, Page, Recommended, Sq } from "./kit";
-import { cure, kinds, kindsIn, kindsMany, region, scoreOf, systemName, type Score } from "./model";
+import { cure, fullName, kinds, kindsIn, kindsMany, madeWith, region, scoreOf, systemName, type Score } from "./model";
 
 /** Versions of one kind shown before the rest is only counted. Some games have hundreds of hacks. */
 const SOME = 12;
@@ -75,7 +75,9 @@ export function Strip({ all, total, earned, n, onOpen }: { all: Achievement[] | 
     <button className="strip" onClick={onOpen}>
       {row}
       <span className="all">
-        <span>All</span>
+        <span>
+          All<span className="full"> achievements</span>
+        </span>
         <I n="next" />
       </span>
     </button>
@@ -146,7 +148,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
   const all = useAchievements(g.made_from || g.game_id ? g.game_id : null, score?.earned ?? 0);
   const copy = !!g.made_from;
   const original = copy ? state.games.find((o) => o.id === g.original) : undefined;
-  const kind = g.offer && app.offers?.find((o) => o.file === g.offer)?.kind;
+  const from = g.offer ? app.offers?.find((o) => o.file === g.offer) : undefined;
   /** The kinds whose long list is shown in full. */
   const [every, setEvery] = useState<Kind[]>([]);
   /** The kinds that were opened or closed by hand. */
@@ -159,7 +161,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
   const tight = wideNow && offers.length > 0 && !!score;
 
   const start = (offer: Offer | null) =>
-    flow.start({ offer, game: g, ids: offer ? [] : [g.id], title: offer && offer.title !== g.title ? offer.title : g.title, icon: offer?.icon ?? g.icon, system: g.system });
+    flow.start({ offer, game: g, ids: offer ? [] : [g.id], title: offer ? fullName(offer) : g.title, icon: offer?.icon ?? g.icon, system: g.system });
 
   const card = app.card;
   const where = (
@@ -192,8 +194,8 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
   const meta = copy ? (
     <>
       <p className="kw">
-        {kind && <Sq k="did" kind={kind} />}
-        <span>{kind ? kinds[kind] : "Patched copy"}</span>
+        {from && <Sq k="did" kind={from.kind} />}
+        <span>{from ? madeWith(from) : "Patched copy"}</span>
       </p>
       <span className="mk did">
         <Sq k="did" />
@@ -235,7 +237,7 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
       ) : score ? (
         <>
           <ScoreBlock score={score} all={all} />
-          <Strip all={all} total={score.total} earned={score.earned} n={look.wide ? (device ? 10 : 24) : device || look.name.includes("nar") ? 7 : 8} onOpen={() => onPanel("ach")} />
+          <Strip all={all} total={score.total} earned={score.earned} n={look.wide ? (device || look.solo ? 10 : 24) : device || look.name.includes("nar") ? 7 : 8} onOpen={() => onPanel("ach")} />
         </>
       ) : g.error ? (
         <div className="note">
@@ -405,15 +407,18 @@ function Main(props: { game: Game; onPanel: (p: Panel) => void; usual: string | 
       </>
     ) : pick ? (
       <>
-        <div className="cp">
-          <Icon path={pick.icon}>
-            <Sq k="can" />
-          </Icon>
-          <span>
-            <b>{pick.name}</b>
-            <small>Saved as a new copy</small>
-          </span>
-        </div>
+        {/* On small screens the versions need the room, and the chosen one is marked there. */}
+        {!device && !look.solo && (
+          <div className="cp">
+            <Icon path={pick.icon}>
+              <Sq k="can" />
+            </Icon>
+            <span>
+              <b>{pick.name}</b>
+              <small>Saved as a new copy</small>
+            </span>
+          </div>
+        )}
         {where}
         <Go onClick={() => start(pick)}>{sends && hand && card ? "Patch a copy and send" : "Patch a copy"}</Go>
       </>
@@ -463,7 +468,10 @@ function FileFacts({ game: g }: { game: Game }) {
   if (device) return null;
   return (
     <details>
-      <summary>File details</summary>
+      <summary>
+        <I n="next" />
+        <span>File details</span>
+      </summary>
       <Kv k="File">{g.file}</Kv>
       <Kv k="Folder">{g.path.slice(0, Math.max(g.path.lastIndexOf("\\"), g.path.lastIndexOf("/")))}</Kv>
       <Kv k="Size">{size(g.size)}</Kv>

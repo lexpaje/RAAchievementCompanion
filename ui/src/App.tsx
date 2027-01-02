@@ -3,7 +3,7 @@ import { open as askComputer } from "@tauri-apps/plugin-dialog";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, count, type Achievements, type Offer, type Progress, type Settings, type Snapshot } from "./api";
 import { AppProvider, useApp, type App as Shared, type Setting, type View } from "./context";
-import { Cap, device, enterPage, leavePage, useKeys } from "./device";
+import { Cap, device, enterPage, leavePage, useKeys, useLook } from "./device";
 import { Discover } from "./Discover";
 import { useEmulators } from "./Emulators";
 import { useFlow, type Card } from "./flow";
@@ -250,7 +250,10 @@ export function App() {
 /** The menu, and what goes beside it on a computer. */
 export function Nav({ children }: { children?: ReactNode }) {
   const { view, go } = useApp();
+  // In a narrow window the tools don't fit beside the tabs, so they get a line of their own.
+  const under = useLook().name.includes("nar");
   return (
+    <>
     <nav aria-label="Main">
       {device && <Cap name="L1" />}
       {views.map(([id, name]) => (
@@ -258,8 +261,10 @@ export function Nav({ children }: { children?: ReactNode }) {
           {name}
         </button>
       ))}
-      {device ? <Cap name="R1" /> : children && <span className="tools">{children}</span>}
+      {device ? <Cap name="R1" /> : children && !under && <span className="tools">{children}</span>}
     </nav>
+    {!device && children && under && <div className="tools under">{children}</div>}
+    </>
   );
 }
 

@@ -66,7 +66,7 @@ const measure = (): Look => {
   }
   const solo = w < 940;
   const size = w >= 1500 ? " fhd" : w < 1200 ? " nar" : "";
-  return { solo, wide: w >= 1500, brief: false, name: `win${size}`, bars: true };
+  return { solo, wide: solo ? w > h * 1.2 : w >= 1500, brief: false, name: `win${size}`, bars: true };
 };
 let now = measure();
 const remeasure = () => {
@@ -336,7 +336,7 @@ export function focusPage(): boolean {
 }
 export function focusList(): boolean {
   const items = reachable(".left");
-  const first = items.find((e) => e.matches(".row.on, .bds .on, .shelf .on")) ?? items.find((e) => e.matches(".go, .row")) ?? items[0];
+  const first = items.find((e) => e.matches(".row.on, .pg.on, .bds .on, .shelf .on")) ?? items.find((e) => e.matches(".go, .row")) ?? items[0];
   put(first);
   return !!first;
 }

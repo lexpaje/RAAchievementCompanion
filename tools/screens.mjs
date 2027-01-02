@@ -237,6 +237,45 @@ if (!only || only === "windows") {
   if (!(await page.getByText("Remove this copy").isVisible()) || !(await page.locator(".row.on.kid").isVisible())) errors.push("The new copy isn't shown when the list is filtered");
   await page.close();
 }
+// Narrow windows, where the filters and the search once ran into each other.
+if (!only || only === "widths") {
+  const { page, press } = await open(1280, 800);
+  const check = async (tab) => {
+    for (const w of [760, 860, 939, 940, 1000, 1093, 1140, 1199, 1200, 1280]) {
+      await page.setViewportSize({ width: w, height: 680 });
+      await page.waitForTimeout(120);
+      const wrong = await page.evaluate(() => {
+        const boxes = [...document.querySelectorAll(".left nav > button, .chips > button, .tools .seek, .tools .popper > button, .tools > button")].map((e) => [e.textContent.trim() || "Search", e.getBoundingClientRect(), e.scrollWidth > e.clientWidth + 1]);
+        const end = document.querySelector(".left").getBoundingClientRect().right;
+        return boxes.flatMap(([name, a, cut], i) => [
+          ...(cut || a.right > end + 1 || (name === "Search" && a.width < 80) ? [`"${name}" doesn't fit`] : []),
+          ...boxes.slice(i + 1).filter(([, b]) => Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1).map(([other]) => `"${name}" runs into "${other}"`),
+        ]);
+      });
+      errors.push(...wrong.map((x) => `${tab} at ${w} wide: ${x}`));
+    }
+  };
+  await check("Games");
+  await press("Discover");
+  await page.waitForTimeout(400);
+  await check("Discover");
+  await press(/^Hacks/);
+  await page.waitForTimeout(600);
+  // Those the user can make, in the order of the list.
+  const players = await page.evaluate(() => [...document.querySelectorAll(".row .ach small")].map((e) => Number(e.textContent.replace(/\D/g, ""))));
+  if (players.length < 3 || players.some((n, i) => i && n > players[i - 1])) errors.push(`The hacks with the most players don't come first: ${players}`);
+  await press("My achievements");
+  await page.waitForTimeout(600);
+  if (!(await page.locator(".shelf button small").first().textContent())?.trim()) errors.push("A finished game has no name");
+  const name = page.locator(".pg").nth(1);
+  const title = await name.locator("b").textContent();
+  await name.click();
+  if ((await page.locator(".page h1").textContent()) !== title) errors.push("The name of a game in My achievements doesn't open it");
+  await press("Show the game");
+  await page.waitForTimeout(300);
+  if ((await page.locator(".row.on .nm b").textContent()) !== title) errors.push("Show the game shows another one");
+  await page.close();
+}
 for (const [size, w, h] of [["windows", 1280, 800], ["windows-small", 1000, 640], ["windows-narrow", 760, 520], ["windows-large", 1920, 1080]].filter(([s]) => !only || only === s)) {
   const { page, shot, press } = await open(w, h);
   const row = (name) => page.locator(".row", { hasText: name }).first().click();
@@ -489,7 +528,7 @@ for (const [size, w, h, density] of [["android-duo", 768, 432, 2.5], ["android-w
       await page.addInitScript(() => {
         // They also don't lay out what is in a button in columns.
         const plain = new CSSStyleSheet();
-        plain.replaceSync("button.probe, button.row, button.opt, button.fh, button.made, button.cl, button.er, .pop button { display: block !important }");
+        plain.replaceSync("button.probe, button.row, button.opt, button.fh, button.made, button.cl, button.er, button.pg, .pop button { display: block !important }");
         document.adoptedStyleSheets = [plain];
         for (const [on, name] of [[Element, "matches"], [Element, "closest"], ...[Element, Document].flatMap((c) => [[c, "querySelector"], [c, "querySelectorAll"]])]) {
           const real = on.prototype[name];

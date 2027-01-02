@@ -40,6 +40,10 @@ export const kindSays: Record<Kind, string> = {
   subset: "Extra achievements for the original game.",
   other: "Any other change to a game.",
 };
+/** What a copy was made with. A hack has a name of its own; the others keep the game's, so say which patch it is. */
+export const madeWith = (o: Offer) => (o.name && !plain(o.title).includes(plain(o.name)) ? `${kinds[o.kind]}: ${o.name}` : kinds[o.kind]);
+/** Patches of the same kind: hacks with the most players first, the rest by name. */
+export const byPlayers = (a: Offer, b: Offer) => (a.kind === "hack" && b.kind === "hack" ? (b.players ?? -1) - (a.players ?? -1) : 0);
 /** Which kinds a list of patches holds, each once. */
 export const kindsIn = (all: { kind: Kind }[]) => kindOrder.filter((k) => all.some((o) => o.kind === k));
 /** What a patch is called where it stands by itself. */
@@ -59,7 +63,7 @@ export const needless = (o: Offer, from: Game | null) => !!o.included && from?.s
 /** What there is to know about each game's patches, by the game's id. */
 export function look(games: Game[], offers: Offer[] | null): Map<string, Info> {
   const by = new Map<number, Offer[]>();
-  for (const o of [...(offers ?? [])].sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || byTitle(a.name, b.name)))
+  for (const o of [...(offers ?? [])].sort((a, b) => kindOrder.indexOf(a.kind) - kindOrder.indexOf(b.kind) || byPlayers(a, b) || byTitle(a.name, b.name)))
     if (o.original !== null) by.set(o.original, [...(by.get(o.original) ?? []), o]);
   const copies = new Map<string, Game[]>();
   for (const g of games) if (g.original) copies.set(g.original, [...(copies.get(g.original) ?? []), g]);

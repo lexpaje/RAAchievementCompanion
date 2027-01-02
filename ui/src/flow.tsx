@@ -6,6 +6,7 @@ import { device, enterPage, refocus, useKeys } from "./device";
 import { useApp } from "./context";
 import { Cover, Go, Held, I, Icon, Line, Page, Sq } from "./kit";
 import { bestEmulator, emusFor } from "./Emulators";
+import { fullName } from "./model";
 
 /** What to patch, send, or both. */
 export interface Job {
@@ -192,7 +193,7 @@ function Tree({ of: f, first, second }: { of: Flow; first: string; second: strin
         <div className="kid">
           <Filling path={f.offer.icon} part={f.part} />
           <span>
-            <b>{f.offer.title}</b>
+            <b>{fullName(f.offer)}</b>
             <small>{second}</small>
           </span>
         </div>
