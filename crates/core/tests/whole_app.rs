@@ -8,7 +8,7 @@ use companion_core::net::{DatRom, Net, RaGame};
 use companion_core::offers::Included;
 use companion_core::popular::popular;
 use companion_core::rom::{each_in_archive, read_rom, MAX_ROM};
-use companion_core::scan::{drop_ignored, scan, Rom};
+use companion_core::scan::{drop_ignored, missing_note, scan, Rom};
 use companion_core::store::Store;
 use companion_core::copies::{self, Origin};
 use companion_core::{maker, store, updates, Job};
@@ -569,6 +569,53 @@ fn rescans_are_quick_and_notice_changes() {
         let remembered = r.ra_hash.as_deref() == Some("remembered");
         assert_eq!(remembered, r.path != quest && r.error.is_none(), "{}", r.path.display());
     }
+}
+
+#[test]
+fn a_missing_folder_does_not_stop_the_others() {
+    let dir = tempfile::tempdir().unwrap();
+    let (home, card, away) = (dir.path().join("home"), dir.path().join("card"), dir.path().join("away"));
+    // The card's folder sits inside another chosen folder in some setups.
+    let inside = home.join("extra");
+    for folder in [home.join("nes"), card.join("nes"), inside.join("nes")] {
+        fs::create_dir_all(folder).unwrap();
+    }
+    let game = |folder: &Path, name: &str, seed| fs::write(folder.join("nes").join(name), ines(&noise(seed, 8192))).unwrap();
+    game(&home, "Old.nes", 1);
+    game(&home, "Deleted.nes", 2);
+    game(&card, "On Card.nes", 3);
+    game(&inside, "Inside.nes", 4);
+    let roots = [home.clone(), card.clone(), inside.clone()];
+    let look = |roots: &[PathBuf], previous| scan(roots, previous, &job(&NO)).unwrap();
+    let names = |roms: &[Rom]| {
+        let mut names: Vec<_> = roms.iter().map(Rom::file_name).collect();
+        names.sort();
+        names
+    };
+    let first = look(&roots, vec![]);
+    assert_eq!(names(&first), ["Deleted.nes", "Inside.nes", "Old.nes", "On Card.nes"]);
+    assert_eq!(missing_note(&roots), None);
+
+    fs::rename(&card, &away).unwrap();
+    fs::rename(&inside, dir.path().join("away too")).unwrap();
+    fs::remove_file(home.join("nes/Deleted.nes")).unwrap();
+    game(&home, "New.nes", 5);
+    let without = look(&roots, first.clone());
+    assert_eq!(names(&without), ["Inside.nes", "New.nes", "Old.nes", "On Card.nes"]);
+    let on_card = |roms: &[Rom]| roms.iter().find(|r| r.path.starts_with(&card)).unwrap().ra_hash.clone();
+    assert!(on_card(&without).is_some());
+    assert_eq!(on_card(&without), on_card(&first), "still recognised");
+    let note = missing_note(&roots).unwrap();
+    assert!(note.contains(&format!("{}, {}", card.display(), inside.display())), "{note}");
+    let note = missing_note(&roots[..2]).unwrap();
+    assert!(note.starts_with(&format!("The folder {} can't", card.display())), "{note}");
+
+    // Back again, with one game fewer.
+    fs::rename(&away, &card).unwrap();
+    fs::remove_file(card.join("nes/On Card.nes")).unwrap();
+    assert_eq!(names(&look(&roots[..2], without.clone())), ["New.nes", "Old.nes"]);
+    // Taken out of Settings while it is missing.
+    assert_eq!(names(&look(&roots[..1], without)), ["New.nes", "Old.nes"]);
 }
 
 #[test]
