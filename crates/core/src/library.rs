@@ -73,6 +73,8 @@ pub struct PatchOption {
     pub system: String,
     pub game_id: u32,
     pub game_title: String,
+    /// The game it is offered for, where the collection says so.
+    pub original: Option<u32>,
     pub md5: String,
     pub name: String,
     pub url: String,
@@ -287,7 +289,7 @@ impl Lists {
         games
     }
 
-    fn identify(&self, rom: &Rom) -> Game {
+    pub(crate) fn identify(&self, rom: &Rom) -> Game {
         let system = systems::by_id(&rom.system);
         let dat = self.dats.get(rom.system.as_str());
         let ra = self.ra.get(rom.system.as_str());
@@ -384,6 +386,7 @@ impl Lists {
                 system: offer.system.clone(),
                 game_id: offer.game_id,
                 game_title: offer.title.clone(),
+                original: offer.original,
                 name: if h.name.is_empty() { offer.title.clone() } else { h.name },
                 md5: h.md5,
                 url,

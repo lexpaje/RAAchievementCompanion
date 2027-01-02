@@ -4,7 +4,7 @@ use companion_core::card::{self, Item, State};
 use companion_core::hash::{crc32, md5_hex, ra_hash};
 use companion_core::layouts::Layout;
 use companion_core::library::{Lists, PatchKind, PatchOption, Status};
-use companion_core::net::Net;
+use companion_core::net::{DatRom, Net, RaGame};
 use companion_core::offers::Included;
 use companion_core::popular::popular;
 use companion_core::rom::{each_in_archive, read_rom, MAX_ROM};
@@ -779,6 +779,94 @@ fn xdelta_patches_apply() {
     let mut wrong = source.to_vec();
     wrong[20000] ^= 1;
     assert!(companion_core::patch::apply(patch, &wrong, work.path()).is_err());
+}
+
+/// IPS and xDelta patches don't say which file they are for, and their readme may not either.
+#[test]
+fn patches_without_clues_are_tried_on_the_offered_game() {
+    let usa = include_bytes!("data/source.bin").to_vec();
+    let europe = noise(21, usa.len());
+    let other = noise(22, usa.len());
+    let mut hacked = usa.clone();
+    hacked[1000..1004].copy_from_slice(b"HACK");
+    let xdelta = include_bytes!("data/nds.xdelta");
+    let work = tempfile::tempdir().unwrap();
+    let translated = companion_core::patch::apply(xdelta, &usa, work.path()).unwrap();
+    let h = |d: &[u8]| ra_hash(4, d).unwrap();
+
+    let change = ips(1000, b"HACK");
+    let needs = format!("Needs {:08X}", crc32(&usa));
+    // More patches than the app would try on a guess.
+    let spare: Vec<String> = (0..30).map(|n| format!("Blue {n:02}.ips")).collect();
+    let wrong = ips(5, b"zzz");
+    let mut many: Vec<(&str, &[u8])> = spare.iter().map(|n| (n.as_str(), wrong.as_slice())).collect();
+    many.push(("Red.ips", &change));
+    let (base, _) = serve(HashMap::from([
+        ("/main/hack.zip".into(), zip_of(&[("Brown.ips", &change), ("readme.txt", b"Have fun")])),
+        ("/main/named.zip".into(), zip_of(&[("Brown.ips", &change), ("readme.txt", needs.as_bytes())])),
+        ("/main/many.zip".into(), zip_of(&many)),
+        ("/main/french.zip".into(), zip_of(&[("Brown.xdelta", xdelta)])),
+    ]));
+    let mut net = Net::new();
+    net.patch_base = base;
+    let game = |id: u32, title: &str, hashes: Vec<String>| RaGame {
+        id,
+        title: title.into(),
+        achievements: 10,
+        points: 100,
+        icon: String::new(),
+        hashes,
+    };
+    let known = |name: &str, d: &[u8]| DatRom { game: name.into(), file: format!("{name}.gb"), crc: crc32(d) };
+    let lists = Lists::from_parts(
+        "gb",
+        vec![known("Test Red (USA)", &usa), known("Test Red (Europe)", &europe), known("Test Gold (USA)", &other)],
+        Some(vec![game(1, "Test Red", vec![h(&usa)]), game(2, "Test Gold", vec![h(&other)])]),
+    );
+    let option = |file: &str, original: u32, result: &[u8]| PatchOption {
+        system: "gb".into(),
+        game_id: 9,
+        game_title: "Brown".into(),
+        original: Some(original),
+        md5: h(result),
+        name: "Brown.gb".into(),
+        url: format!("{PATCHES}/{file}"),
+        file: format!("Game Boy/Hacks/Test Red/{file}"),
+    };
+    let try_with = |files: &[(&str, &[u8])], o: &PatchOption| {
+        let dir = tempfile::tempdir().unwrap();
+        let roms = dir.path().join("gb");
+        fs::create_dir_all(&roms).unwrap();
+        for (name, data) in files {
+            fs::write(roms.join(name), data).unwrap();
+        }
+        let before = snapshot(&roms);
+        let store = Store::open(dir.path().join("data")).unwrap();
+        let found = scan(&[dir.path().into()], vec![], &job(&NO)).unwrap();
+        let made = maker::make(o, &found, &lists, &net, &store, &job(&NO));
+        if let Ok(m) = &made {
+            assert_eq!(h(&fs::read(&m.path).unwrap()), o.md5);
+            fs::remove_file(&m.path).unwrap();
+        }
+        assert_eq!(snapshot(&roms), before, "originals stay, and nothing else is left behind");
+        made.map(|m| m.made_from).map_err(|e| e.to_string())
+    };
+
+    // The user's own file names give nothing away either.
+    let all: &[(&str, &[u8])] = &[("a.gb", &other), ("b.gb", &europe), ("c.gb", &usa)];
+    assert_eq!(try_with(all, &option("hack.zip", 1, &hacked)).unwrap(), "c");
+    assert_eq!(try_with(all, &option("french.zip", 1, &translated)).unwrap(), "c");
+    assert_eq!(try_with(all, &option("many.zip", 1, &hacked)).unwrap(), "c");
+
+    // An IPS patch goes onto any file, so what comes out of the wrong one is never kept.
+    let none = "None of your Game Boy games fit this patch";
+    let without: &[(&str, &[u8])] = &[("a.gb", &other), ("b.gb", &europe)];
+    assert_eq!(try_with(without, &option("hack.zip", 1, &hacked)).unwrap_err(), none);
+    assert_eq!(try_with(without, &option("french.zip", 1, &translated)).unwrap_err(), none);
+    assert_eq!(try_with(all, &option("hack.zip", 2, &hacked)).unwrap_err(), none);
+    // The version that is missing is still named when the readme tells.
+    let missing = try_with(without, &option("named.zip", 1, &hacked)).unwrap_err();
+    assert!(missing.contains("needs “Test Red (USA)”"), "{missing}");
 }
 
 fn put(path: &Path, text: &str) {
