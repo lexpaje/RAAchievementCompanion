@@ -70,13 +70,16 @@ struct Found {
     label: String,
 }
 
-/// Reads the folders that can be opened. Also returns those that can't, such as one on an SD card
-/// that is out: their games stay as they were in `previous`.
-pub fn scan(roots: &[PathBuf], previous: Vec<Rom>, job: &Job) -> Result<(Vec<Rom>, Vec<PathBuf>)> {
-    let (there, missing): (Vec<&PathBuf>, Vec<&PathBuf>) =
-        roots.iter().partition(|r| std::fs::read_dir(r).is_ok());
+/// The folders that can't be opened, such as one on an SD card that is out.
+pub fn missing(roots: &[PathBuf]) -> Vec<&PathBuf> {
+    roots.iter().filter(|r| std::fs::read_dir(r).is_err()).collect()
+}
+
+/// Reads the folders that can be opened. Games in the others stay as they were in `previous`.
+pub fn scan(roots: &[PathBuf], previous: Vec<Rom>, job: &Job) -> Result<Vec<Rom>> {
+    let missing = missing(roots);
     let mut files = Vec::new();
-    for root in there {
+    for root in roots.iter().filter(|r| !missing.contains(r)) {
         find(root, &mut files);
     }
     let mut seen = HashSet::new();
@@ -118,12 +121,12 @@ pub fn scan(roots: &[PathBuf], previous: Vec<Rom>, job: &Job) -> Result<(Vec<Rom
     let mut roms = out.into_inner().unwrap();
     roms.extend(kept);
     roms.sort_by(|a, b| (&a.path, &a.inner).cmp(&(&b.path, &b.inner)));
-    Ok((roms, missing.into_iter().cloned().collect()))
+    Ok(roms)
 }
 
-/// Tells the user which folders `scan` couldn't open.
-pub fn missing_note(missing: &[PathBuf]) -> Option<String> {
-    let names: Vec<String> = missing.iter().map(|m| m.display().to_string()).collect();
+/// Tells the user which folders couldn't be read.
+pub fn missing_note(roots: &[PathBuf]) -> Option<String> {
+    let names: Vec<String> = missing(roots).iter().map(|m| m.display().to_string()).collect();
     match names.as_slice() {
         [] => None,
         [one] => Some(format!("The folder {one} can't be opened, so its games weren't checked.")),

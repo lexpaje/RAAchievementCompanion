@@ -293,7 +293,7 @@ impl World {
     }
 
     fn scan(&self, previous: Vec<Rom>) -> Vec<Rom> {
-        scan(&[self.dir.path().join("roms")], previous, &job(&NO)).unwrap().0
+        scan(&[self.dir.path().join("roms")], previous, &job(&NO)).unwrap()
     }
 
     fn lists(&self, roms: &[Rom], key: Option<&str>) -> (Lists, Vec<String>) {
@@ -517,29 +517,30 @@ fn a_missing_folder_does_not_stop_the_others() {
         names.sort();
         names
     };
-    let (first, missing) = look(&roots, vec![]);
+    let first = look(&roots, vec![]);
     assert_eq!(names(&first), ["Deleted.nes", "Inside.nes", "Old.nes", "On Card.nes"]);
-    assert_eq!(missing_note(&missing), None);
+    assert_eq!(missing_note(&roots), None);
 
     fs::rename(&card, &away).unwrap();
     fs::rename(&inside, dir.path().join("away too")).unwrap();
     fs::remove_file(home.join("nes/Deleted.nes")).unwrap();
     game(&home, "New.nes", 5);
-    let (without, missing) = look(&roots, first.clone());
+    let without = look(&roots, first.clone());
     assert_eq!(names(&without), ["Inside.nes", "New.nes", "Old.nes", "On Card.nes"]);
-    assert_eq!(missing, [card.clone(), inside]);
     let on_card = |roms: &[Rom]| roms.iter().find(|r| r.path.starts_with(&card)).unwrap().ra_hash.clone();
     assert!(on_card(&without).is_some());
     assert_eq!(on_card(&without), on_card(&first), "still recognised");
-    let note = missing_note(&missing[..1]).unwrap();
-    assert!(note.contains(&card.display().to_string()), "{note}");
+    let note = missing_note(&roots).unwrap();
+    assert!(note.contains(&format!("{}, {}", card.display(), inside.display())), "{note}");
+    let note = missing_note(&roots[..2]).unwrap();
+    assert!(note.starts_with(&format!("The folder {} can't", card.display())), "{note}");
 
     // Back again, with one game fewer.
     fs::rename(&away, &card).unwrap();
     fs::remove_file(card.join("nes/On Card.nes")).unwrap();
-    assert_eq!(names(&look(&roots[..2], without.clone()).0), ["New.nes", "Old.nes"]);
+    assert_eq!(names(&look(&roots[..2], without.clone())), ["New.nes", "Old.nes"]);
     // Taken out of Settings while it is missing.
-    assert_eq!(names(&look(&roots[..1], without).0), ["New.nes", "Old.nes"]);
+    assert_eq!(names(&look(&roots[..1], without)), ["New.nes", "Old.nes"]);
 }
 
 #[test]
@@ -548,7 +549,7 @@ fn left_out_systems_are_never_listed() {
     let before = snapshot(&w.dir.path().join("roms"));
     let roms = w.scan(vec![]);
     assert!(roms.iter().all(|r| !r.path.to_string_lossy().contains("Left Out")));
-    let own = scan(&[w.dir.path().join("roms/PS3")], vec![], &job(&NO)).unwrap().0;
+    let own = scan(&[w.dir.path().join("roms/PS3")], vec![], &job(&NO)).unwrap();
     assert!(own.is_empty(), "also when chosen directly");
 
     // Entries an earlier version saved.
